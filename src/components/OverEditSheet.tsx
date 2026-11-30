@@ -2,7 +2,7 @@ import { inPlay, UNUSED_EXTRAS, UNUSED_WICKETS } from '../engine/clubRules.ts';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ballView, cameInAfter, couldComeIn, creaseAt, fairBalls, playerName, type InningsState, type OverBall } from '../engine/engine.ts';
+import { ballView, couldComeIn, creaseAt, laterArrival, notOutAt, retiredHurtAt, fairBalls, playerName, type InningsState, type OverBall } from '../engine/engine.ts';
 import type { BallEvent, Extra, Match, WicketKind } from '../engine/types.ts';
 import { colors, font, radius, space, type } from '../theme.ts';
 import { BallChip, Button, Chip, PressableScale, Segmented, Sheet } from './ui.tsx';
@@ -86,11 +86,15 @@ export function OverEditSheet({
   const crease = creaseAt(match, inningsIndex, current.from ?? (prev?.from !== undefined ? prev.from + 1 : (draft[0].from ?? 0)));
   const taken = new Set(draft.filter((d, i) => i !== at && d.incoming).map((d) => d.incoming));
   const comers = couldComeIn(match, inningsIndex).filter((id) => !taken.has(id));
-  // After a retirement hurt, someone who came in later can be the one who came in here instead (they swap places).
-  const laterOnes =
-    ball.wicket?.kind === 'retired' && current.from !== undefined
-      ? cameInAfter(match, inningsIndex, current.from).filter((id) => !taken.has(id) && id !== ball.wicket?.playerOut)
-      : [];
+  // A retirement: anyone who isn't out and isn't batting then can be the one who came in.
+  const retiring = Boolean(ball.wicket?.kind.startsWith('retired'));
+  const pickFrom = retiring && current.from !== undefined ? notOutAt(match, inningsIndex, current.from).filter((id) => !taken.has(id) && id !== ball.wicket?.playerOut) : comers;
+  // If whoever came in was down as coming in later too, someone else came in there: ask who.
+  const later = retiring && current.incoming && current.from !== undefined ? laterArrival(match, inningsIndex, current.from, current.incoming, ball.wicket!.playerOut) : null;
+  // Batters who retired hurt earlier and can come back: tagged so the scorer can tell.
+  const hurtBefore = retiring && current.from !== undefined ? retiredHurtAt(match, inningsIndex, current.from) : new Set<string>();
+  const tagged = (id: string) => (hurtBefore.has(id) ? `${playerName(match, id)} · retired hurt` : playerName(match, id));
+  const setLaterIn = (id: string) => setDraft(draft.map((d, i) => (i === at ? { ...d, laterIn: id } : d)));
 
   const set = (patch: Partial<OverBall['ball']>, incoming?: string | null) => {
     // A bounce stays one while its runs or wicket are fixed; a ball changed to another kind is a plain one.
@@ -102,6 +106,7 @@ export function OverEditSheet({
               ...d,
               ball: { type: 'ball', runs: ball.runs, extra: ball.extra, wicket: ball.wicket, ...(bouncer ? { bouncer } : {}), ...patch },
               incoming: incoming === undefined ? d.incoming : incoming ?? undefined,
+              laterIn: incoming === undefined ? d.laterIn : undefined,
             }
           : d,
       ),
@@ -190,23 +195,30 @@ export function OverEditSheet({
                   onChange={(id) => set({ wicket: { ...ball.wicket!, playerOut: id } })}
                   options={crease.filter((id): id is string => id !== null).map((id) => ({ value: id, label: playerName(match, id) }))}
                 />
-                <Text style={[styles.label, !current.incoming && comers.length + laterOnes.length > 0 && { color: colors.danger }]}>{current.incoming ? 'Who came in next' : 'Who came in next? Pick one'}</Text>
-                {comers.length || laterOnes.length ? (
+                <Text style={[styles.label, !current.incoming && pickFrom.length > 0 && { color: colors.danger }]}>{current.incoming ? 'Who came in next' : 'Who came in next? Pick one'}</Text>
+                {pickFrom.length ? (
                   <View style={styles.wrap}>
-                    {comers.map((id) => (
-                      <Chip key={id} label={playerName(match, id)} selected={current.incoming === id} onPress={() => set({}, id)} />
-                    ))}
-                    {laterOnes.map((id) => (
-                      <Chip key={id} label={`${playerName(match, id)} · batted later`} selected={current.incoming === id} onPress={() => set({}, id)} />
+                    {pickFrom.map((id) => (
+                      <Chip key={id} label={tagged(id)} selected={current.incoming === id} onPress={() => set({}, id)} />
                     ))}
                   </View>
                 ) : (
                   <Text style={styles.note}>Everyone else has batted, so this can only be the innings’ last ball.</Text>
                 )}
+                {later && current.incoming && (
+                  <>
+                    <Text style={[styles.label, !current.laterIn && { color: colors.danger }]}>
+                      {playerName(match, current.incoming)} was down as coming in at {later.over} ov{later.after ? ` after ${playerName(match, later.after)}` : ''}. Who came in there instead?
+                    </Text>
+                    <View style={styles.wrap}>
+                      {later.candidates.map((id) => (
+                        <Chip key={id} label={(id === ball.wicket?.playerOut && ball.wicket?.kind === 'retired') || hurtBefore.has(id) ? `${playerName(match, id)} · retired hurt` : playerName(match, id)} selected={current.laterIn === id} onPress={() => setLaterIn(id)} />
+                      ))}
+                    </View>
+                  </>
+                )}
                 <Text style={styles.note}>
-                  {current.incoming && laterOnes.includes(current.incoming)
-                    ? `${playerName(match, current.incoming)} comes in here, and ${playerName(match, ball.wicket.playerOut)} takes ${playerName(match, current.incoming)}’s later place, back from retired hurt. Everything after this ball swaps between them.`
-                    : `Whatever ${playerName(match, ball.wicket.playerOut)} did after this ball goes to ${current.incoming ? playerName(match, current.incoming) : 'the batter who came in'}.`}
+                  {current.incoming ? `${playerName(match, current.incoming)} bats from the next ball.` : 'Whoever you pick bats from the next ball.'} {playerName(match, ball.wicket.playerOut)} keeps what they scored up to here.
                 </Text>
                 <Text style={styles.label}>How</Text>
               </>

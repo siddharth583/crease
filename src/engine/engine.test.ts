@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addEvent, addPlayer, cameInAfter, creaseAt, movePlayer, renamePlayer, describeEvent, dismissal, highlights, matchState, newMatch, oversLeft, replaceBall, replaceOver, retirements, setOvers, setRetirement, startSuperOver, undo, type OverBall } from './engine.ts';
+import { addEvent, addPlayer, creaseAt, laterArrival, notOutAt, movePlayer, renamePlayer, describeEvent, dismissal, highlights, matchState, newMatch, oversLeft, replaceBall, replaceOver, retirements, setOvers, setRetirement, startSuperOver, undo, type OverBall } from './engine.ts';
 import { momChoices, playerOfTheMatch } from './stats.ts';
 import type { BallEvent, InningsEvent, Match, Rules, Team } from './types.ts';
 
@@ -595,33 +595,44 @@ test('a retirement made in the editor brings in whoever the scorer picks, not th
   assert.ok(s.batters.find((b) => b.id === 'a2')!.retired);
 });
 
-test('a retirement hurt on an over’s last ball can bring in someone recorded coming in later: the two swap places', () => {
+test('a retirement on an over’s last ball can bring in someone recorded coming in later; the scorer says who came in there instead', () => {
   let m = start(setup({ overs: 3 }, 6));
   // Over 1: a1 and a2 rotate; a2 faces the last ball. Over 2: a2 is caught on the second ball and a3 comes in.
   m = play(m, ball(1), ball(1), ball(0), ball(2), ball(1), ball(0));
   m = play(m, { type: 'bowler', bowler: 'b2' }, ball(4), ball(0, undefined, { kind: 'caught', playerOut: 'a2', fielder: 'b1' }), { type: 'batter', batter: 'a3' }, ball(1), ball(0), ball(6), ball(0));
   const before = matchState(m).innings[0];
-  const onLast = creaseAt(m, 0, m.innings[0].events.findIndex((e, k) => k > 0 && e.type === 'ball') + 5)[0]!;
-  // Really a2 retired hurt on over 1’s last ball and a3 came in then: a3 is offered though they "batted" later.
   const draft = draftOf(m, 0);
   const lastFrom = draft[5].from!;
-  assert.ok(cameInAfter(m, 0, lastFrom).includes('a3'));
-  draft[5] = { ...draft[5], ball: ball(0, undefined, { kind: 'retired', playerOut: onLast }), incoming: 'a3' };
-  const fixed = replaceOver(m, 0, 0, draft);
-  assert.equal(typeof fixed, 'object');
-  const s = matchState(fixed as Match).innings[0];
+  const on = creaseAt(m, 0, lastFrom)[0]!;
+  // Everyone not out and not batting is offered, a3 included though they were down as coming in later.
+  assert.ok(notOutAt(m, 0, lastFrom).includes('a3'));
+  assert.ok(notOutAt(m, 0, lastFrom).includes('a4'));
+  const later = laterArrival(m, 0, lastFrom, 'a3', on)!;
+  assert.equal(later.over, '1.2');
+  assert.ok(later.candidates.includes(on));
+  draft[5] = { ...draft[5], ball: ball(0, undefined, { kind: 'retired', playerOut: on }), incoming: 'a3' };
+  // a3 came in now, so who came in at 1.2 has to be said.
+  assert.match(String(replaceOver(m, 0, 0, draft)), /who came in there instead/);
+  // The retired batter came back there.
+  const back = replaceOver(m, 0, 0, [...draft.slice(0, 5), { ...draft[5], laterIn: on }]);
+  assert.equal(typeof back, 'object');
+  const s = matchState(back as Match).innings[0];
   const line = (id: string) => s.batters.find((b) => b.id === id)!;
-  // Nothing scored changes; a3 took what was recorded as a2’s after the retirement, and was the one caught.
   assert.equal(s.runs, before.runs);
   assert.equal(s.wickets, 1);
+  // a3 was at the crease for the catch; the other opener is untouched.
   assert.equal(line('a3').out?.kind, 'caught');
-  // The other opener’s innings is untouched.
   assert.equal(line('a1').runs, before.batters.find((b) => b.id === 'a1')!.runs);
-  // a2 came back where a3 first came in, and is not out.
-  assert.equal(line(onLast).out, undefined);
-  // Only after a retirement hurt: a real wicket can't bring in someone who batted later.
-  draft[5] = { ...draft[5], ball: ball(0, undefined, { kind: 'bowled', playerOut: onLast }), incoming: 'a3' };
-  assert.match(String(replaceOver(m, 0, 0, draft)), /already batted/);
+  assert.equal(line(on).out, undefined);
+  // Or someone new came in there.
+  const fresh = replaceOver(m, 0, 0, [...draft.slice(0, 5), { ...draft[5], laterIn: 'a4' }]);
+  assert.equal(typeof fresh, 'object');
+  const f = matchState(fresh as Match).innings[0];
+  assert.ok(f.batters.some((b) => b.id === 'a4'));
+  assert.equal(f.runs, before.runs);
+  // A real wicket can't bring in someone who batted already.
+  draft[5] = { ...draft[5], ball: ball(0, undefined, { kind: 'bowled', playerOut: on }), incoming: 'a3' };
+  assert.match(String(replaceOver(m, 0, 0, draft)), /already batted|who came in there instead/);
 });
 
 test('a wicket can be undone in the editor: the batter who came in goes, and their balls go back', () => {

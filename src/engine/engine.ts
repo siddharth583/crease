@@ -709,6 +709,8 @@ export type OverBall = {
   from?: number;
   /** A ball made a wicket in the editor: who came in next. Everything the batter out did after it was theirs. */
   incoming?: string;
+  /** When the one who came in was recorded coming in later on: who came in at that later point instead. */
+  laterIn?: string;
 };
 
 /** One later event with a batter's part handed to another. */
@@ -735,16 +737,51 @@ export function couldComeIn(match: Match, inningsIndex: number): string[] {
   return teamById(match, inn.battingTeam).players.map((p) => p.id).filter((id) => !batted.has(id));
 }
 
+/** A state of an innings cut just before an event. */
+function stateBefore(match: Match, inningsIndex: number, eventIndex: number): InningsState {
+  const cut = { ...match, innings: match.innings.map((inn, i) => (i === inningsIndex ? { ...inn, events: inn.events.slice(0, eventIndex) } : i > inningsIndex ? { ...inn, events: [] } : inn)) };
+  return inningsState(cut, inningsIndex, null);
+}
+
 /**
- * Who came in to bat only after an event: a retired-hurt batter can be replaced by one of them, the two swapping
- * places from then on (the one who retired takes the later arrival's place, coming back).
+ * Who could come in after a retirement on an event: everyone in the side who isn't out and isn't batting at that point,
+ * whether they've batted yet or not (a retired-hurt batter can come back).
  */
-export function cameInAfter(match: Match, inningsIndex: number, eventIndex: number): string[] {
+export function notOutAt(match: Match, inningsIndex: number, eventIndex: number): string[] {
+  const s = stateBefore(match, inningsIndex, eventIndex);
+  const out = new Set(s.batters.filter((b) => b.out).map((b) => b.id));
+  return teamById(match, match.innings[inningsIndex].battingTeam)
+    .players.map((p) => p.id)
+    .filter((id) => !out.has(id) && id !== s.striker && id !== s.nonStriker);
+}
+
+/** Who had retired hurt (and not come back) by an event: the editor tags them so the scorer knows. */
+export function retiredHurtAt(match: Match, inningsIndex: number, eventIndex: number): Set<string> {
+  const s = stateBefore(match, inningsIndex, eventIndex);
+  return new Set(s.batters.filter((b) => b.retired && !b.out && b.id !== s.striker && b.id !== s.nonStriker).map((b) => b.id));
+}
+
+/**
+ * If someone picked to come in on an event was recorded coming in later on: that later point (its over, who was out
+ * then) and who could come in there instead, so the scorer can say.
+ */
+export function laterArrival(match: Match, inningsIndex: number, eventIndex: number, id: string, out: string): { over: string; after: string | null; candidates: string[] } | null {
   const events = match.innings[inningsIndex].events;
-  const before = battedIn(events.slice(0, eventIndex + 1));
-  const later: string[] = [];
-  for (const e of events.slice(eventIndex + 1)) if (e.type === 'batter' && !before.has(e.batter) && !later.includes(e.batter)) later.push(e.batter);
-  return later;
+  const k = events.findIndex((e, j) => j > eventIndex && e.type === 'batter' && e.batter === id);
+  if (k < 0) return null;
+  const s = stateBefore(match, inningsIndex, k);
+  const gone = new Set(s.batters.filter((b) => b.out).map((b) => b.id));
+  let after: string | null = null;
+  for (let j = k - 1; j >= 0 && !after; j--) {
+    const e = events[j];
+    if (e.type === 'ball' && e.wicket) after = e.wicket.playerOut;
+    if (e.type === 'retire') after = e.batter;
+  }
+  const crease = [s.striker, s.nonStriker].filter((x): x is string => Boolean(x) && x !== out);
+  const candidates = teamById(match, match.innings[inningsIndex].battingTeam)
+    .players.map((p) => p.id)
+    .filter((p) => p !== id && !crease.includes(p) && (!gone.has(p) || p === out));
+  return { over: oversText(legalBallsTo(match, inningsIndex, k)), after, candidates };
 }
 
 /** One later event with two batters' parts swapped. */
@@ -801,7 +838,7 @@ export function replaceOver(match: Match, inningsIndex: number, overIndex: numbe
   for (let k = first; k <= last && !kept.has(k); k++) if (events[k].type === 'ball') lead.push(...(attached.get(k) ?? []));
   let on: string | null = null;
   // Balls made wickets here: where, and whose part the batter coming in takes over from then on.
-  const handovers: { at: number; from: string; to?: string }[] = [];
+  const handovers: { at: number; from: string; to?: string; laterIn?: string }[] = [];
   // Wickets (and retirements) undone here: where, and who was out, so whoever came in after it goes back out.
   const undos: { at: number; out: string }[] = [];
   for (const [n, d] of draft.entries()) {
@@ -813,7 +850,7 @@ export function replaceOver(match: Match, inningsIndex: number, overIndex: numbe
     const was = d.from === undefined ? undefined : (events[d.from] as BallEvent);
     if (was?.wicket && !ball.wicket) undos.push({ at: rebuilt.length - 1, out: was.wicket.playerOut });
     if (ball.wicket && !was?.wicket) {
-      handovers.push({ at: rebuilt.length - 1, from: ball.wicket.playerOut, to: d.incoming });
+      handovers.push({ at: rebuilt.length - 1, from: ball.wicket.playerOut, to: d.incoming, laterIn: d.laterIn });
       if (d.incoming) rebuilt.push({ type: 'batter', batter: d.incoming });
     }
     if (n === 0) rebuilt.push(...lead);
@@ -824,23 +861,38 @@ export function replaceOver(match: Match, inningsIndex: number, overIndex: numbe
   }
   const before = events.slice(0, first).filter((_, k) => k !== pick);
   let all = [...before, ...rebuilt, ...events.slice(last + 1)];
-  const batted = battedIn(events);
+  const withAll = () => ({ ...match, innings: match.innings.map((x, i) => (i === inningsIndex ? { ...x, events: all } : x)) });
   for (const [k, h] of handovers.entries()) {
     const at = before.length + h.at;
-    // Someone who batted already can come in only after a retirement hurt, and only if they first came in later on:
-    // then the two swap places from here (the one retired comes back where the other first came in).
-    const hurt = (all[at] as BallEvent).wicket?.kind === 'retired';
-    const firstIn = h.to ? all.findIndex((e, j) => j > at + 1 && e.type === 'batter' && e.batter === h.to) : -1;
-    const inBefore = h.to ? battedIn(all.slice(0, at + 1)).has(h.to) : false;
-    const swap = Boolean(h.to && batted.has(h.to) && hurt && firstIn > at + 1 && !inBefore);
-    if (h.to && batted.has(h.to) && !swap) return `${playerName(match, h.to)} has already batted in this innings.`;
-    const [striker, nonStriker] = creaseAt({ ...match, innings: match.innings.map((x, i) => (i === inningsIndex ? { ...x, events: all } : x)) }, inningsIndex, at);
+    const [striker, nonStriker] = creaseAt(withAll(), inningsIndex, at);
     if (h.from !== striker && h.from !== nonStriker) return `${playerName(match, h.from)} wasn’t batting on that ball.`;
     const later = all.slice(at + 1);
     if (!h.to && later.some((e) => e.type === 'ball')) return `Say who came in after ${playerName(match, h.from)} was out.`;
     if (!h.to) continue;
-    all = [...all.slice(0, at + 2), ...all.slice(at + 2).map((e) => (swap ? swapBatters(e, h.from, h.to!) : handOver(e, h.from, h.to!)))];
-    for (const later of handovers.slice(k + 1)) if (later.from === h.from) later.from = h.to;
+    // Whoever comes in must be free then: not out already, and not the other batter at the crease.
+    const then = stateBefore(withAll(), inningsIndex, at);
+    const line = then.batters.find((b) => b.id === h.to);
+    if (h.to === striker || h.to === nonStriker) return `${playerName(match, h.to)} was already batting then.`;
+    if (line?.out) return `${playerName(match, h.to)} was already out by then.`;
+    const retiring = (all[at] as BallEvent).wicket?.kind.startsWith('retired');
+    // Only a retirement can bring in someone who bats elsewhere in the innings (back from retired hurt, or down as
+    // coming in later); after any other wicket it's someone who hasn't batted.
+    if (!retiring && battedIn(events).has(h.to)) return `${playerName(match, h.to)} has already batted in this innings.`;
+    if (line && !line.retired) return `${playerName(match, h.to)} has already batted in this innings.`;
+    // If they were recorded coming in later on, someone else came in there: the scorer says who.
+    const k2 = all.findIndex((e, j) => j > at + 1 && e.type === 'batter' && e.batter === h.to);
+    if (k2 > 0 && !h.laterIn) return `${playerName(match, h.to)} was down as coming in later too: say who came in there instead.`;
+    if (k2 > 0 && h.laterIn === h.to) return `Pick someone else to come in later instead of ${playerName(match, h.to)}.`;
+    // From this ball on, what was down as the batter out's is the new batter's; from the later point on, what was
+    // down as the new batter's is whoever came in there instead. Nothing else moves.
+    const relabel = (id: string, j: number) => (id === h.from ? h.to! : k2 > 0 && j >= k2 && id === h.to ? h.laterIn! : id);
+    all = all.map((e, j) => {
+      if (j < at + 2) return e;
+      if (e.type === 'batter' || e.type === 'retire') return { ...e, batter: relabel(e.batter, j) };
+      if (e.type === 'ball' && e.wicket) return { ...e, wicket: { ...e.wicket, playerOut: relabel(e.wicket.playerOut, j) } };
+      return e;
+    });
+    for (const next of handovers.slice(k + 1)) if (next.from === h.from) next.from = h.to;
   }
   // Undone from the last back, so each one's place in the innings hasn't moved: the batter who came in after it never
   // did, and what they did from then on was the batter who wasn't out after all (the two swap if that one came back).
