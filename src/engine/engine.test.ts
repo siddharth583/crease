@@ -635,6 +635,32 @@ test('a retirement on an over’s last ball can bring in someone recorded coming
   assert.match(String(replaceOver(m, 0, 0, draft)), /already batted|who came in there instead/);
 });
 
+test('a retirement recorded late can be moved back to the ball it really happened on', () => {
+  let m = start(setup({ overs: 3 }, 6));
+  // a2 faces balls 2–6 of over 1. Their retirement was recorded on 2.2 (with the single taken) and a3 came in then.
+  m = play(m, ball(1), ball(0), ball(0), ball(0), ball(0), ball(0));
+  m = play(m, { type: 'bowler', bowler: 'b2' }, ball(0), ball(1, undefined, { kind: 'retired', playerOut: 'a2' }), { type: 'batter', batter: 'a3' }, ball(2), ball(0));
+  const before = matchState(m).innings[0];
+  const draft = draftOf(m, 0);
+  const on = creaseAt(m, 0, draft[5].from!)[0]!;
+  assert.equal(on, 'a2');
+  const later = laterArrival(m, 0, draft[5].from!, 'a3', 'a2')!;
+  assert.ok(later.same);
+  // Really a2 retired on 1.6 and a3 came in then: nobody came in at 2.2, which is just a single.
+  draft[5] = { ...draft[5], ball: ball(0, undefined, { kind: 'retired', playerOut: 'a2' }), incoming: 'a3', laterIn: '' };
+  const fixed = replaceOver(m, 0, 0, draft);
+  assert.equal(typeof fixed, 'object');
+  const s = matchState(fixed as Match).innings[0];
+  assert.equal(s.runs, before.runs);
+  assert.equal(s.wickets, 0);
+  assert.equal(retirements(fixed as Match, 0).length, 1);
+  assert.equal(retirements(fixed as Match, 0)[0].over, '1.0');
+  assert.ok(s.batters.find((b) => b.id === 'a2')!.retired);
+  assert.ok(s.batters.some((b) => b.id === 'a3'));
+  // a2 faced nothing after 1.6.
+  assert.equal(s.batters.find((b) => b.id === 'a2')!.balls, 5);
+});
+
 test('a wicket can be undone in the editor: the batter who came in goes, and their balls go back', () => {
   let m = start(setup({ overs: 3 }, 6));
   m = play(m, ball(1), ball(0), ball(0), ball(0), ball(0), ball(0));

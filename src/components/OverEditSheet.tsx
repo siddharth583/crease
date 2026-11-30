@@ -207,10 +207,17 @@ export function OverEditSheet({
                 )}
                 {later && current.incoming && (
                   <>
-                    <Text style={[styles.label, !current.laterIn && { color: colors.danger }]}>
+                    <Text style={[styles.label, current.laterIn === undefined && { color: colors.danger }]}>
                       {playerName(match, current.incoming)} was down as coming in at {later.over} ov{later.after ? ` after ${playerName(match, later.after)}` : ''}. Who came in there instead?
                     </Text>
                     <View style={styles.wrap}>
+                      {later.same && (
+                        <Chip
+                          label={`Nobody: ${playerName(match, ball.wicket.playerOut)}’s retirement at ${later.over} was this one`}
+                          selected={current.laterIn === ''}
+                          onPress={() => setLaterIn('')}
+                        />
+                      )}
                       {later.candidates.map((id) => (
                         <Chip key={id} label={(id === ball.wicket?.playerOut && ball.wicket?.kind === 'retired') || hurtBefore.has(id) ? `${playerName(match, id)} · retired hurt` : playerName(match, id)} selected={current.laterIn === id} onPress={() => setLaterIn(id)} />
                       ))}

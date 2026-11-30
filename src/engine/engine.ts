@@ -709,7 +709,10 @@ export type OverBall = {
   from?: number;
   /** A ball made a wicket in the editor: who came in next. Everything the batter out did after it was theirs. */
   incoming?: string;
-  /** When the one who came in was recorded coming in later on: who came in at that later point instead. */
+  /**
+   * When the one who came in was recorded coming in later on: who came in at that later point instead, or '' when that
+   * later point was this same retirement recorded late (it goes, and nobody came in there).
+   */
   laterIn?: string;
 };
 
@@ -765,23 +768,31 @@ export function retiredHurtAt(match: Match, inningsIndex: number, eventIndex: nu
  * If someone picked to come in on an event was recorded coming in later on: that later point (its over, who was out
  * then) and who could come in there instead, so the scorer can say.
  */
-export function laterArrival(match: Match, inningsIndex: number, eventIndex: number, id: string, out: string): { over: string; after: string | null; candidates: string[] } | null {
+export function laterArrival(match: Match, inningsIndex: number, eventIndex: number, id: string, out: string): { over: string; after: string | null; same: boolean; candidates: string[] } | null {
   const events = match.innings[inningsIndex].events;
   const k = events.findIndex((e, j) => j > eventIndex && e.type === 'batter' && e.batter === id);
   if (k < 0) return null;
   const s = stateBefore(match, inningsIndex, k);
   const gone = new Set(s.batters.filter((b) => b.out).map((b) => b.id));
   let after: string | null = null;
+  let retiredThen = false;
   for (let j = k - 1; j >= 0 && !after; j--) {
     const e = events[j];
-    if (e.type === 'ball' && e.wicket) after = e.wicket.playerOut;
-    if (e.type === 'retire') after = e.batter;
+    if (e.type === 'ball' && e.wicket) {
+      after = e.wicket.playerOut;
+      retiredThen = e.wicket.kind.startsWith('retired');
+    }
+    if (e.type === 'retire') {
+      after = e.batter;
+      retiredThen = true;
+    }
   }
   const crease = [s.striker, s.nonStriker].filter((x): x is string => Boolean(x) && x !== out);
   const candidates = teamById(match, match.innings[inningsIndex].battingTeam)
     .players.map((p) => p.id)
     .filter((p) => p !== id && !crease.includes(p) && (!gone.has(p) || p === out));
-  return { over: oversText(legalBallsTo(match, inningsIndex, k)), after, candidates };
+  // The same batter retiring there too: that's this retirement recorded late, and nobody else came in.
+  return { over: oversText(legalBallsTo(match, inningsIndex, k)), after, same: retiredThen && after === out, candidates };
 }
 
 /** One later event with two batters' parts swapped. */
@@ -881,7 +892,30 @@ export function replaceOver(match: Match, inningsIndex: number, overIndex: numbe
     if (line && !line.retired) return `${playerName(match, h.to)} has already batted in this innings.`;
     // If they were recorded coming in later on, someone else came in there: the scorer says who.
     const k2 = all.findIndex((e, j) => j > at + 1 && e.type === 'batter' && e.batter === h.to);
-    if (k2 > 0 && !h.laterIn) return `${playerName(match, h.to)} was down as coming in later too: say who came in there instead.`;
+    if (k2 > 0 && h.laterIn === undefined) return `${playerName(match, h.to)} was down as coming in later too: say who came in there instead.`;
+    if (k2 > 0 && h.laterIn === '') {
+      // The later arrival followed this same batter retiring: that retirement was this one, recorded late. It goes, and
+      // so does the arrival after it; a ball it was on keeps its runs.
+      let r = -1;
+      for (let j = k2 - 1; j > at + 1 && r < 0; j--) {
+        const e = all[j];
+        if (e.type === 'retire' && e.batter === h.from) r = j;
+        else if (e.type === 'ball' && e.wicket?.playerOut === h.from && e.wicket.kind.startsWith('retired')) r = j;
+        else if (e.type === 'ball') break;
+      }
+      if (r < 0) return `Nobody else retired before ${playerName(match, h.to)} came in later, so say who came in there.`;
+      all = all.filter((_, j) => j !== k2);
+      const e = all[r];
+      if (e.type === 'retire') all = all.filter((_, j) => j !== r);
+      else if (e.type === 'ball') {
+        const plain: BallEvent = { ...e };
+        delete plain.wicket;
+        all = all.map((x, j) => (j === r ? plain : x));
+      }
+      all = [...all.slice(0, at + 2), ...all.slice(at + 2).map((x) => handOver(x, h.from, h.to!))];
+      for (const next of handovers.slice(k + 1)) if (next.from === h.from) next.from = h.to;
+      continue;
+    }
     if (k2 > 0 && h.laterIn === h.to) return `Pick someone else to come in later instead of ${playerName(match, h.to)}.`;
     // From this ball on, what was down as the batter out's is the new batter's; from the later point on, what was
     // down as the new batter's is whoever came in there instead. Nothing else moves.
