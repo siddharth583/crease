@@ -103,7 +103,8 @@ export function OverEditSheet({
   };
   const makeOut = (out: boolean) =>
     out
-      ? set({ runs: 0, extra: undefined, wicket: { kind: 'bowled', playerOut: crease[0] ?? crease[1] ?? '' } }, comers[0] ?? null)
+      ? // Who came in next is the scorer's to say: nobody is picked for them.
+        set({ runs: 0, extra: undefined, wicket: { kind: 'bowled', playerOut: crease[0] ?? crease[1] ?? '' } }, null)
       : set({ wicket: undefined }, null);
   const setBowler = (id: string) => {
     // From this ball to the end of the over: the one who took over finishes it.
@@ -179,7 +180,7 @@ export function OverEditSheet({
                   onChange={(id) => set({ wicket: { ...ball.wicket!, playerOut: id } })}
                   options={crease.filter((id): id is string => id !== null).map((id) => ({ value: id, label: playerName(match, id) }))}
                 />
-                <Text style={styles.label}>Who came in next</Text>
+                <Text style={[styles.label, !current.incoming && comers.length > 0 && { color: colors.danger }]}>{current.incoming ? 'Who came in next' : 'Who came in next? Pick one'}</Text>
                 {comers.length ? (
                   <View style={styles.wrap}>
                     {comers.map((id) => (

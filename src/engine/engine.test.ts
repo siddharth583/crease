@@ -575,6 +575,26 @@ test('any ball can be made a wicket in the editor: the batter coming in takes ov
   assert.match(String(replaceOver(m, 0, 0, draft)), /wasn’t batting/);
 });
 
+test('a retirement made in the editor brings in whoever the scorer picks, not the next in line', () => {
+  let m = start(setup({ overs: 3 }, 6));
+  m = play(m, ball(1), ball(0), ball(4), ball(0), ball(2), ball(0));
+  m = play(m, { type: 'bowler', bowler: 'b2' }, ball(3), ball(1));
+  // a2 is on strike for the third ball: they retire hurt there, and a5 (not a3, the first who hasn't batted) comes in.
+  const draft = draftOf(m, 0);
+  draft[2] = { ...draft[2], ball: ball(0, undefined, { kind: 'retired', playerOut: 'a2' }) };
+  assert.match(String(replaceOver(m, 0, 0, draft)), /who came in/);
+  draft[2] = { ...draft[2], incoming: 'a5' };
+  const fixed = replaceOver(m, 0, 0, draft);
+  assert.equal(typeof fixed, 'object');
+  const s = matchState(fixed as Match).innings[0];
+  const ids = s.batters.map((b) => b.id);
+  assert.ok(ids.includes('a5'));
+  assert.ok(!ids.includes('a3'));
+  // Retired hurt isn't a wicket, and a2 can still come back.
+  assert.equal(s.wickets, 0);
+  assert.ok(s.batters.find((b) => b.id === 'a2')!.retired);
+});
+
 test('a wicket made in the editor on the last ball needs nobody to come in', () => {
   let m = start(setup({ overs: 3 }));
   m = play(m, ball(1), ball(1));
