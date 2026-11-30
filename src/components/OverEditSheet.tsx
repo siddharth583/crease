@@ -2,7 +2,7 @@ import { inPlay, UNUSED_EXTRAS, UNUSED_WICKETS } from '../engine/clubRules.ts';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ballView, couldComeIn, creaseAt, fairBalls, playerName, type InningsState, type OverBall } from '../engine/engine.ts';
+import { ballView, cameInAfter, couldComeIn, creaseAt, fairBalls, playerName, type InningsState, type OverBall } from '../engine/engine.ts';
 import type { BallEvent, Extra, Match, WicketKind } from '../engine/types.ts';
 import { colors, font, radius, space, type } from '../theme.ts';
 import { BallChip, Button, Chip, PressableScale, Segmented, Sheet } from './ui.tsx';
@@ -84,6 +84,11 @@ export function OverEditSheet({
   const crease = creaseAt(match, inningsIndex, current.from ?? (prev?.from !== undefined ? prev.from + 1 : (draft[0].from ?? 0)));
   const taken = new Set(draft.filter((d, i) => i !== at && d.incoming).map((d) => d.incoming));
   const comers = couldComeIn(match, inningsIndex).filter((id) => !taken.has(id));
+  // After a retirement hurt, someone who came in later can be the one who came in here instead (they swap places).
+  const laterOnes =
+    ball.wicket?.kind === 'retired' && current.from !== undefined
+      ? cameInAfter(match, inningsIndex, current.from).filter((id) => !taken.has(id) && id !== ball.wicket?.playerOut)
+      : [];
 
   const set = (patch: Partial<OverBall['ball']>, incoming?: string | null) => {
     // A bounce stays one while its runs or wicket are fixed; a ball changed to another kind is a plain one.
@@ -180,18 +185,23 @@ export function OverEditSheet({
                   onChange={(id) => set({ wicket: { ...ball.wicket!, playerOut: id } })}
                   options={crease.filter((id): id is string => id !== null).map((id) => ({ value: id, label: playerName(match, id) }))}
                 />
-                <Text style={[styles.label, !current.incoming && comers.length > 0 && { color: colors.danger }]}>{current.incoming ? 'Who came in next' : 'Who came in next? Pick one'}</Text>
-                {comers.length ? (
+                <Text style={[styles.label, !current.incoming && comers.length + laterOnes.length > 0 && { color: colors.danger }]}>{current.incoming ? 'Who came in next' : 'Who came in next? Pick one'}</Text>
+                {comers.length || laterOnes.length ? (
                   <View style={styles.wrap}>
                     {comers.map((id) => (
                       <Chip key={id} label={playerName(match, id)} selected={current.incoming === id} onPress={() => set({}, id)} />
+                    ))}
+                    {laterOnes.map((id) => (
+                      <Chip key={id} label={`${playerName(match, id)} · batted later`} selected={current.incoming === id} onPress={() => set({}, id)} />
                     ))}
                   </View>
                 ) : (
                   <Text style={styles.note}>Everyone else has batted, so this can only be the innings’ last ball.</Text>
                 )}
                 <Text style={styles.note}>
-                  Whatever {playerName(match, ball.wicket.playerOut)} did after this ball goes to {current.incoming ? playerName(match, current.incoming) : 'the batter who came in'}.
+                  {current.incoming && laterOnes.includes(current.incoming)
+                    ? `${playerName(match, current.incoming)} comes in here, and ${playerName(match, ball.wicket.playerOut)} takes ${playerName(match, current.incoming)}’s later place, back from retired hurt. Everything after this ball swaps between them.`
+                    : `Whatever ${playerName(match, ball.wicket.playerOut)} did after this ball goes to ${current.incoming ? playerName(match, current.incoming) : 'the batter who came in'}.`}
                 </Text>
                 <Text style={styles.label}>How</Text>
               </>
@@ -205,7 +215,8 @@ export function OverEditSheet({
                   tone="danger"
                   label={k.label}
                   selected={ball.wicket!.kind === k.value}
-                  onPress={() => set({ runs: k.value === 'runout' ? ball.runs : 0, wicket: { ...ball.wicket!, kind: k.value, fielder: withFielder(k.value) ? ball.wicket!.fielder : undefined } })}
+                  // A run out keeps the runs taken; a retirement isn't part of the delivery, so the ball keeps what it was.
+                  onPress={() => set({ runs: k.value === 'runout' || k.value.startsWith('retired') ? ball.runs : 0, wicket: { ...ball.wicket!, kind: k.value, fielder: withFielder(k.value) ? ball.wicket!.fielder : undefined } })}
                 />
               ))}
             </View>
@@ -220,6 +231,24 @@ export function OverEditSheet({
                   />
                 ))}
               </View>
+            )}
+            {ball.wicket.kind.startsWith('retired') && (
+              <>
+                <Text style={styles.label}>The ball itself</Text>
+                <Segmented
+                  value={kind}
+                  onChange={(v) => set({ extra: v === 'none' ? undefined : v, runs: v === 'wide' ? 0 : (v === 'bye' || v === 'legbye') && ball.runs === 0 ? 1 : ball.runs })}
+                  options={inPlay(KINDS, UNUSED_EXTRAS, kind)}
+                />
+                <View style={styles.wrap}>
+                  {[0, 1, 2, 3, 4, 5, 6].map((r) => (
+                    <Chip key={r} label={String(r)} selected={ball.runs === r} disabled={(byes && r === 0) || (kind === 'wide' && r > 0)} onPress={() => set({ runs: r })} />
+                  ))}
+                </View>
+                <Text style={styles.note}>
+                  {playerName(match, ball.wicket.playerOut)} {ball.wicket.kind === 'retired' ? 'retired hurt' : 'retired out'} after this ball; its runs, wide or no-ball still count.
+                </Text>
+              </>
             )}
             {ball.wicket.kind === 'runout' && kind !== 'wide' && (
               <Segmented value={String(ball.runs)} onChange={(v) => set({ runs: Number(v) })} options={['0', '1', '2', '3'].map((v) => ({ value: v, label: `${v} run${v === '1' ? '' : 's'}` }))} />

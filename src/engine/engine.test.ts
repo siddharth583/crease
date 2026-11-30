@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addEvent, addPlayer, movePlayer, renamePlayer, describeEvent, dismissal, highlights, matchState, newMatch, oversLeft, replaceBall, replaceOver, retirements, setOvers, setRetirement, startSuperOver, undo, type OverBall } from './engine.ts';
+import { addEvent, addPlayer, cameInAfter, creaseAt, movePlayer, renamePlayer, describeEvent, dismissal, highlights, matchState, newMatch, oversLeft, replaceBall, replaceOver, retirements, setOvers, setRetirement, startSuperOver, undo, type OverBall } from './engine.ts';
 import { momChoices, playerOfTheMatch } from './stats.ts';
 import type { BallEvent, InningsEvent, Match, Rules, Team } from './types.ts';
 
@@ -593,6 +593,53 @@ test('a retirement made in the editor brings in whoever the scorer picks, not th
   // Retired hurt isn't a wicket, and a2 can still come back.
   assert.equal(s.wickets, 0);
   assert.ok(s.batters.find((b) => b.id === 'a2')!.retired);
+});
+
+test('a retirement hurt on an over’s last ball can bring in someone recorded coming in later: the two swap places', () => {
+  let m = start(setup({ overs: 3 }, 6));
+  // Over 1: a1 and a2 rotate; a2 faces the last ball. Over 2: a2 is caught on the second ball and a3 comes in.
+  m = play(m, ball(1), ball(1), ball(0), ball(2), ball(1), ball(0));
+  m = play(m, { type: 'bowler', bowler: 'b2' }, ball(4), ball(0, undefined, { kind: 'caught', playerOut: 'a2', fielder: 'b1' }), { type: 'batter', batter: 'a3' }, ball(1), ball(0), ball(6), ball(0));
+  const before = matchState(m).innings[0];
+  const onLast = creaseAt(m, 0, m.innings[0].events.findIndex((e, k) => k > 0 && e.type === 'ball') + 5)[0]!;
+  // Really a2 retired hurt on over 1’s last ball and a3 came in then: a3 is offered though they "batted" later.
+  const draft = draftOf(m, 0);
+  const lastFrom = draft[5].from!;
+  assert.ok(cameInAfter(m, 0, lastFrom).includes('a3'));
+  draft[5] = { ...draft[5], ball: ball(0, undefined, { kind: 'retired', playerOut: onLast }), incoming: 'a3' };
+  const fixed = replaceOver(m, 0, 0, draft);
+  assert.equal(typeof fixed, 'object');
+  const s = matchState(fixed as Match).innings[0];
+  const line = (id: string) => s.batters.find((b) => b.id === id)!;
+  // Nothing scored changes; a3 took what was recorded as a2’s after the retirement, and was the one caught.
+  assert.equal(s.runs, before.runs);
+  assert.equal(s.wickets, 1);
+  assert.equal(line('a3').out?.kind, 'caught');
+  // The other opener’s innings is untouched.
+  assert.equal(line('a1').runs, before.batters.find((b) => b.id === 'a1')!.runs);
+  // a2 came back where a3 first came in, and is not out.
+  assert.equal(line(onLast).out, undefined);
+  // Only after a retirement hurt: a real wicket can't bring in someone who batted later.
+  draft[5] = { ...draft[5], ball: ball(0, undefined, { kind: 'bowled', playerOut: onLast }), incoming: 'a3' };
+  assert.match(String(replaceOver(m, 0, 0, draft)), /already batted/);
+});
+
+test('a retirement hurt on a ball keeps that ball’s own runs', () => {
+  let m = start(setup({ overs: 3 }, 6));
+  m = play(m, ball(1), ball(0), ball(0), ball(0), ball(0), ball(0));
+  m = play(m, { type: 'bowler', bowler: 'b2' }, ball(1));
+  const before = matchState(m).innings[0];
+  const draft = draftOf(m, 0);
+  const on = creaseAt(m, 0, draft[5].from!)[0]!;
+  // The last ball went for two, then the batter retired hurt and a4 came in.
+  draft[5] = { ...draft[5], ball: ball(2, undefined, { kind: 'retired', playerOut: on }), incoming: 'a4' };
+  const fixed = replaceOver(m, 0, 0, draft);
+  assert.equal(typeof fixed, 'object');
+  const s = matchState(fixed as Match).innings[0];
+  assert.equal(s.runs, before.runs + 2);
+  assert.equal(s.wickets, 0);
+  assert.equal(s.batters.find((b) => b.id === on)!.runs, before.batters.find((b) => b.id === on)!.runs + 2);
+  assert.ok(s.batters.find((b) => b.id === on)!.retired);
 });
 
 test('a wicket made in the editor on the last ball needs nobody to come in', () => {

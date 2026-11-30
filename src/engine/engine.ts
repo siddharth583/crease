@@ -735,6 +735,27 @@ export function couldComeIn(match: Match, inningsIndex: number): string[] {
   return teamById(match, inn.battingTeam).players.map((p) => p.id).filter((id) => !batted.has(id));
 }
 
+/**
+ * Who came in to bat only after an event: a retired-hurt batter can be replaced by one of them, the two swapping
+ * places from then on (the one who retired takes the later arrival's place, coming back).
+ */
+export function cameInAfter(match: Match, inningsIndex: number, eventIndex: number): string[] {
+  const events = match.innings[inningsIndex].events;
+  const before = battedIn(events.slice(0, eventIndex + 1));
+  const later: string[] = [];
+  for (const e of events.slice(eventIndex + 1)) if (e.type === 'batter' && !before.has(e.batter) && !later.includes(e.batter)) later.push(e.batter);
+  return later;
+}
+
+/** One later event with two batters' parts swapped. */
+function swapBatters(e: InningsEvent, a: string, b: string): InningsEvent {
+  const other = (id: string) => (id === a ? b : id === b ? a : id);
+  if (e.type === 'batter' || e.type === 'retire') return { ...e, batter: other(e.batter) };
+  if (e.type === 'openers') return { ...e, striker: other(e.striker), nonStriker: other(e.nonStriker) };
+  if (e.type === 'ball' && e.wicket) return { ...e, wicket: { ...e.wicket, playerOut: other(e.wicket.playerOut) } };
+  return e;
+}
+
 /** Who was at the crease just before an event: [striker, non-striker]. */
 export function creaseAt(match: Match, inningsIndex: number, eventIndex: number): [string | null, string | null] {
   const cut = { ...match, innings: match.innings.map((inn, i) => (i === inningsIndex ? { ...inn, events: inn.events.slice(0, eventIndex) } : i > inningsIndex ? { ...inn, events: [] } : inn)) };
@@ -803,13 +824,19 @@ export function replaceOver(match: Match, inningsIndex: number, overIndex: numbe
   const batted = battedIn(events);
   for (const [k, h] of handovers.entries()) {
     const at = before.length + h.at;
-    if (h.to && batted.has(h.to)) return `${playerName(match, h.to)} has already batted in this innings.`;
+    // Someone who batted already can come in only after a retirement hurt, and only if they first came in later on:
+    // then the two swap places from here (the one retired comes back where the other first came in).
+    const hurt = (all[at] as BallEvent).wicket?.kind === 'retired';
+    const firstIn = h.to ? all.findIndex((e, j) => j > at + 1 && e.type === 'batter' && e.batter === h.to) : -1;
+    const inBefore = h.to ? battedIn(all.slice(0, at + 1)).has(h.to) : false;
+    const swap = Boolean(h.to && batted.has(h.to) && hurt && firstIn > at + 1 && !inBefore);
+    if (h.to && batted.has(h.to) && !swap) return `${playerName(match, h.to)} has already batted in this innings.`;
     const [striker, nonStriker] = creaseAt({ ...match, innings: match.innings.map((x, i) => (i === inningsIndex ? { ...x, events: all } : x)) }, inningsIndex, at);
     if (h.from !== striker && h.from !== nonStriker) return `${playerName(match, h.from)} wasn’t batting on that ball.`;
     const later = all.slice(at + 1);
     if (!h.to && later.some((e) => e.type === 'ball')) return `Say who came in after ${playerName(match, h.from)} was out.`;
     if (!h.to) continue;
-    all = [...all.slice(0, at + 2), ...all.slice(at + 2).map((e) => handOver(e, h.from, h.to!))];
+    all = [...all.slice(0, at + 2), ...all.slice(at + 2).map((e) => (swap ? swapBatters(e, h.from, h.to!) : handOver(e, h.from, h.to!)))];
     for (const later of handovers.slice(k + 1)) if (later.from === h.from) later.from = h.to;
   }
   const next: Match = {
