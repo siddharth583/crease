@@ -624,22 +624,42 @@ test('a retirement hurt on an over’s last ball can bring in someone recorded c
   assert.match(String(replaceOver(m, 0, 0, draft)), /already batted/);
 });
 
-test('a retirement hurt on a ball keeps that ball’s own runs', () => {
+test('a wicket can be undone in the editor: the batter who came in goes, and their balls go back', () => {
   let m = start(setup({ overs: 3 }, 6));
   m = play(m, ball(1), ball(0), ball(0), ball(0), ball(0), ball(0));
-  m = play(m, { type: 'bowler', bowler: 'b2' }, ball(1));
+  m = play(m, { type: 'bowler', bowler: 'b2' }, ball(2), ball(0, undefined, { kind: 'bowled', playerOut: 'a1' }), { type: 'batter', batter: 'a3' }, ball(4), ball(1));
   const before = matchState(m).innings[0];
-  const draft = draftOf(m, 0);
-  const on = creaseAt(m, 0, draft[5].from!)[0]!;
-  // The last ball went for two, then the batter retired hurt and a4 came in.
-  draft[5] = { ...draft[5], ball: ball(2, undefined, { kind: 'retired', playerOut: on }), incoming: 'a4' };
-  const fixed = replaceOver(m, 0, 0, draft);
+  assert.equal(before.wickets, 1);
+  // The bowled ball was really a dot: a1 was never out, and a3 never came in.
+  const draft = draftOf(m, 1);
+  draft[1] = { ...draft[1], ball: ball(0) };
+  const fixed = replaceOver(m, 0, 1, draft);
   assert.equal(typeof fixed, 'object');
   const s = matchState(fixed as Match).innings[0];
-  assert.equal(s.runs, before.runs + 2);
   assert.equal(s.wickets, 0);
-  assert.equal(s.batters.find((b) => b.id === on)!.runs, before.batters.find((b) => b.id === on)!.runs + 2);
-  assert.ok(s.batters.find((b) => b.id === on)!.retired);
+  assert.equal(s.runs, before.runs);
+  assert.ok(!s.batters.some((b) => b.id === 'a3'));
+  const a1 = s.batters.find((b) => b.id === 'a1')!;
+  assert.equal(a1.out, undefined);
+  assert.equal(a1.runs, before.batters.find((b) => b.id === 'a1')!.runs + 4 + 1);
+});
+
+test('a retirement hurt on an over’s last ball can be undone, even when they came back later', () => {
+  let m = start(setup({ overs: 3 }, 6));
+  m = play(m, ball(1), ball(0), ball(0), ball(0), ball(0), ball(0, undefined, { kind: 'retired', playerOut: 'a2' }), { type: 'batter', batter: 'a3' });
+  m = play(m, { type: 'bowler', bowler: 'b2' }, ball(2), ball(0, undefined, { kind: 'bowled', playerOut: 'a1' }), { type: 'batter', batter: 'a2' }, ball(1));
+  const before = matchState(m).innings[0];
+  // The last ball of over 1 was just a wide: a2 never retired, so a3 came in when a1 was bowled.
+  const draft = draftOf(m, 0);
+  draft[5] = { ...draft[5], ball: ball(0, 'wide') };
+  const extra = [...draft, { ball: ball(0), bowler: draft[0].bowler }];
+  const fixed = replaceOver(m, 0, 0, extra);
+  assert.equal(typeof fixed, 'object');
+  const s = matchState(fixed as Match).innings[0];
+  assert.equal(s.wickets, 1);
+  assert.ok(!s.batters.some((b) => b.retired));
+  assert.ok(s.batters.some((b) => b.id === 'a3'));
+  assert.equal(s.extras.wide, before.extras.wide + 1);
 });
 
 test('a wicket made in the editor on the last ball needs nobody to come in', () => {

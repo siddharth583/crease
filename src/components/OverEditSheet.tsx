@@ -77,8 +77,10 @@ export function OverEditSheet({
   const keeper = match.keepers?.[s.bowlingTeam.id];
   const events = match.innings[inningsIndex].events;
   // A wicket already scored stays one (only how can change); any other ball can be made a wicket, or not.
-  const madeOut = Boolean(ball.wicket) && !(current.from !== undefined && (events[current.from] as BallEvent).wicket);
-  const canBeOut = !ball.wicket || madeOut;
+  // Was this ball a wicket (or retirement) when the over was opened? It can still be undone: the switch stays.
+  const wasOut = current.from !== undefined && Boolean((events[current.from] as BallEvent).wicket);
+  const madeOut = Boolean(ball.wicket) && !wasOut;
+  const canBeOut = true;
   // Who was batting on this ball, as it was scored: an added ball goes after the one before it.
   const prev = draft.slice(0, at + 1).reverse().find((d) => d.from !== undefined);
   const crease = creaseAt(match, inningsIndex, current.from ?? (prev?.from !== undefined ? prev.from + 1 : (draft[0].from ?? 0)));
@@ -108,8 +110,11 @@ export function OverEditSheet({
   };
   const makeOut = (out: boolean) =>
     out
-      ? // Who came in next is the scorer's to say: nobody is picked for them.
-        set({ runs: 0, extra: undefined, wicket: { kind: 'bowled', playerOut: crease[0] ?? crease[1] ?? '' } }, null)
+      ? wasOut
+        ? // Back to the out it was saved with (and whoever came in after it).
+          set({ runs: 0, extra: undefined, wicket: (events[current.from!] as BallEvent).wicket }, null)
+        : // Who came in next is the scorer's to say: nobody is picked for them.
+          set({ runs: 0, extra: undefined, wicket: { kind: 'bowled', playerOut: crease[0] ?? crease[1] ?? '' } }, null)
       : set({ wicket: undefined }, null);
   const setBowler = (id: string) => {
     // From this ball to the end of the over: the one who took over finishes it.
@@ -206,7 +211,9 @@ export function OverEditSheet({
                 <Text style={styles.label}>How</Text>
               </>
             ) : (
-              <Text style={styles.note}>{playerName(match, ball.wicket.playerOut)} is out on this ball. Fix how, or who took it.</Text>
+              <Text style={styles.note}>
+                {playerName(match, ball.wicket.playerOut)} {ball.wicket.kind === 'retired' ? 'retired hurt' : 'is out'} on this ball. Fix how, or pick Runs, Wide or NB above to undo it.
+              </Text>
             )}
             <View style={styles.wrap}>
               {inPlay(WICKET_KINDS, UNUSED_WICKETS, ball.wicket!.kind).map((k) => (
@@ -215,8 +222,7 @@ export function OverEditSheet({
                   tone="danger"
                   label={k.label}
                   selected={ball.wicket!.kind === k.value}
-                  // A run out keeps the runs taken; a retirement isn't part of the delivery, so the ball keeps what it was.
-                  onPress={() => set({ runs: k.value === 'runout' || k.value.startsWith('retired') ? ball.runs : 0, wicket: { ...ball.wicket!, kind: k.value, fielder: withFielder(k.value) ? ball.wicket!.fielder : undefined } })}
+                  onPress={() => set({ runs: k.value === 'runout' ? ball.runs : 0, wicket: { ...ball.wicket!, kind: k.value, fielder: withFielder(k.value) ? ball.wicket!.fielder : undefined } })}
                 />
               ))}
             </View>
@@ -231,24 +237,6 @@ export function OverEditSheet({
                   />
                 ))}
               </View>
-            )}
-            {ball.wicket.kind.startsWith('retired') && (
-              <>
-                <Text style={styles.label}>The ball itself</Text>
-                <Segmented
-                  value={kind}
-                  onChange={(v) => set({ extra: v === 'none' ? undefined : v, runs: v === 'wide' ? 0 : (v === 'bye' || v === 'legbye') && ball.runs === 0 ? 1 : ball.runs })}
-                  options={inPlay(KINDS, UNUSED_EXTRAS, kind)}
-                />
-                <View style={styles.wrap}>
-                  {[0, 1, 2, 3, 4, 5, 6].map((r) => (
-                    <Chip key={r} label={String(r)} selected={ball.runs === r} disabled={(byes && r === 0) || (kind === 'wide' && r > 0)} onPress={() => set({ runs: r })} />
-                  ))}
-                </View>
-                <Text style={styles.note}>
-                  {playerName(match, ball.wicket.playerOut)} {ball.wicket.kind === 'retired' ? 'retired hurt' : 'retired out'} after this ball; its runs, wide or no-ball still count.
-                </Text>
-              </>
             )}
             {ball.wicket.kind === 'runout' && kind !== 'wide' && (
               <Segmented value={String(ball.runs)} onChange={(v) => set({ runs: Number(v) })} options={['0', '1', '2', '3'].map((v) => ({ value: v, label: `${v} run${v === '1' ? '' : 's'}` }))} />
@@ -272,7 +260,7 @@ export function OverEditSheet({
         </View>
         <Text style={styles.note}>A new bowler bowls from this ball to the end of the over.</Text>
 
-        {canBeOut && draft.length > 1 && (
+        {!wasOut && draft.length > 1 && (
           <Button variant="ghost" label={`Take ball ${at + 1} away`} icon="trash-outline" onPress={remove} />
         )}
         {error && <Text style={styles.error}>{error}</Text>}

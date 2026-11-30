@@ -802,6 +802,8 @@ export function replaceOver(match: Match, inningsIndex: number, overIndex: numbe
   let on: string | null = null;
   // Balls made wickets here: where, and whose part the batter coming in takes over from then on.
   const handovers: { at: number; from: string; to?: string }[] = [];
+  // Wickets (and retirements) undone here: where, and who was out, so whoever came in after it goes back out.
+  const undos: { at: number; out: string }[] = [];
   for (const [n, d] of draft.entries()) {
     if (d.bowler !== on) rebuilt.push({ type: 'bowler', bowler: d.bowler });
     on = d.bowler;
@@ -809,6 +811,7 @@ export function replaceOver(match: Match, inningsIndex: number, overIndex: numbe
     delete ball.counts;
     rebuilt.push(ball);
     const was = d.from === undefined ? undefined : (events[d.from] as BallEvent);
+    if (was?.wicket && !ball.wicket) undos.push({ at: rebuilt.length - 1, out: was.wicket.playerOut });
     if (ball.wicket && !was?.wicket) {
       handovers.push({ at: rebuilt.length - 1, from: ball.wicket.playerOut, to: d.incoming });
       if (d.incoming) rebuilt.push({ type: 'batter', batter: d.incoming });
@@ -838,6 +841,23 @@ export function replaceOver(match: Match, inningsIndex: number, overIndex: numbe
     if (!h.to) continue;
     all = [...all.slice(0, at + 2), ...all.slice(at + 2).map((e) => (swap ? swapBatters(e, h.from, h.to!) : handOver(e, h.from, h.to!)))];
     for (const later of handovers.slice(k + 1)) if (later.from === h.from) later.from = h.to;
+  }
+  // Undone from the last back, so each one's place in the innings hasn't moved: the batter who came in after it never
+  // did, and what they did from then on was the batter who wasn't out after all (the two swap if that one came back).
+  for (const u of [...undos].reverse()) {
+    const at = before.length + u.at;
+    let k = -1;
+    for (let j = at + 1; j < all.length && all[j].type !== 'ball'; j++) {
+      if (all[j].type === 'batter') {
+        k = j;
+        break;
+      }
+    }
+    if (k < 0) continue;
+    const incoming = (all[k] as { batter: string }).batter;
+    all = [...all.slice(0, k), ...all.slice(k + 1)];
+    const back = all.slice(k).some((e) => e.type === 'batter' && e.batter === u.out);
+    all = [...all.slice(0, k), ...all.slice(k).map((e) => (back ? swapBatters(e, incoming, u.out) : handOver(e, incoming, u.out)))];
   }
   const next: Match = {
     ...match,
