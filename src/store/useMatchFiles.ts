@@ -62,7 +62,7 @@ export function useMatchFiles(notify: (text: string, tone?: ToastTone) => void) 
     [notify, matches, photos],
   );
 
-  /** Each match as a picture of its scorecard: one image a match, named like its PDF. */
+  /** Each match as a picture of its whole scorecard on white: one image a match, named like its PDF. */
   const exportImage = useCallback(
     async (which: Match[]) => {
       if (!which.length) return notify('Pick at least one match.', 'info');

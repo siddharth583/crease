@@ -1,4 +1,5 @@
 import { appIconSvg } from './mark.ts';
+import { teamLogoSvg } from './teamLogos.ts';
 import { dismissal, matchState, oversText, playerName, type InningsState, type MatchState } from './engine.ts';
 import { playerOfTheMatch, seriesState } from './stats.ts';
 import type { Match } from './types.ts';
@@ -14,8 +15,6 @@ const sr = (r: number, b: number) => (b ? ((r * 100) / b).toFixed(1) : '–');
 const econ = (r: number, b: number) => (b ? ((r * 6) / b).toFixed(2) : '–');
 const rate = (r: number, b: number) => (b ? ((r * 6) / b).toFixed(2) : '0.00');
 
-const INNINGS_TINT = ['#B5E000', '#7B61FF'];
-
 /** The innings that were actually played, with their label. */
 function playedInnings(match: Match, state: MatchState) {
   return state.innings
@@ -23,6 +22,54 @@ function playedInnings(match: Match, state: MatchState) {
     .filter(({ i }) => match.innings[i]?.events.length > 0);
 }
 
+/** A side's own colour: the club's two sides wear their themes, any other side a steady colour from its name. */
+const OWN: Record<string, { ink: string; deep: string }> = {
+  'copan strikers': { ink: '#4FC3FF', deep: '#1A6FA6' },
+  'copan royals': { ink: '#FFC940', deep: '#8A5E00' },
+};
+const hash = (t: string) => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+function sideColour(name: string) {
+  const own = OWN[name.trim().toLowerCase()];
+  if (own) return own;
+  const h = hash(name.trim().toLowerCase()) % 360;
+  return { ink: `hsl(${h},78%,58%)`, deep: `hsl(${(h + 24) % 360},62%,34%)` };
+}
+const initialsOf = (name: string) => {
+  const w = name.trim().split(/\s+/).filter(Boolean);
+  return (w.length === 1 ? w[0].slice(0, 2) : (w[0]?.[0] ?? '') + (w[w.length - 1]?.[0] ?? '')).toUpperCase() || '?';
+};
+
+/** A side's badge: its own logo where it has one, else a shield in its colour with its initials. */
+let crestN = 0;
+function crest(name: string, size: number) {
+  const id = `rc${crestN++}`;
+  const logo = teamLogoSvg(name, size, id);
+  if (logo) return `<span class="crest" style="width:${size}px;height:${size}px">${logo}</span>`;
+  const c = sideColour(name);
+  return `<span class="crest" style="width:${size}px;height:${size}px"><svg width="${size}" height="${size}" viewBox="0 0 100 100"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c.ink}"/><stop offset="1" stop-color="${c.deep}"/></linearGradient></defs><path d="M50 4 L90 17 V49 C90 75 71 91 50 97 C29 91 10 75 10 49 V17 Z" fill="url(#${id})"/><text x="50" y="62" text-anchor="middle" font-family="Bricolage Grotesque, Inter, sans-serif" font-weight="800" font-size="34" fill="#0A0D06">${esc(initialsOf(name))}</text></svg></span>`;
+}
+
+/** Dot balls a bowler bowled: fair deliveries nothing came off. */
+function dotsBy(s: InningsState, id: string) {
+  return s.log.filter((d) => d.bowler === id && d.total === 0 && !d.ball.extra).length;
+}
+
+/** The match in numbers, both innings together. */
+function matchNumbers(state: MatchState) {
+  const main = state.innings.slice(0, 2).filter((s) => s.legalBalls > 0);
+  const fours = main.reduce((n, s) => n + s.batters.reduce((m, b) => m + b.fours, 0), 0);
+  const sixes = main.reduce((n, s) => n + s.batters.reduce((m, b) => m + b.sixes, 0), 0);
+  const balls = main.reduce((n, s) => n + s.legalBalls, 0);
+  const dots = main.reduce((n, s) => n + s.log.filter((d) => d.total === 0 && !d.ball.extra).length, 0);
+  const extras = main.reduce((n, s) => n + s.extras.wide + s.extras.noball + s.extras.bye + s.extras.legbye + s.extras.penalty, 0);
+  const runs = main.reduce((n, s) => n + s.runs, 0);
+  const bigOver = main
+    .flatMap((s) => s.overTotals.map((o, i) => ({ runs: o.runs, over: i + 1, team: s.battingTeam.name })))
+    .sort((a, b) => b.runs - a.runs)[0];
+  return { fours, sixes, balls, dots, extras, runs, bigOver };
+}
+
+/** The highlights: Man of the Match on a brass plaque, then the best with bat and ball, the best stand and the numbers. */
 function highlights(match: Match, state: MatchState) {
   const main = state.innings.slice(0, 2);
   const bat = main
@@ -32,35 +79,40 @@ function highlights(match: Match, state: MatchState) {
     .flatMap((s) => s.bowlers.map((b) => ({ ...b, team: s.bowlingTeam.name })))
     .filter((b) => b.balls)
     .sort((a, b) => b.wickets - a.wickets || a.runs - b.runs)[0];
-  const fours = main.reduce((n, s) => n + s.batters.reduce((m, b) => m + b.fours, 0), 0);
-  const sixes = main.reduce((n, s) => n + s.batters.reduce((m, b) => m + b.sixes, 0), 0);
-  const bigOver = main
-    .flatMap((s) => s.overTotals.map((o, i) => ({ runs: o.runs, over: i + 1, team: s.battingTeam.name })))
+  const stand = main
+    .flatMap((s) => s.partnerships.map((p) => ({ ...p, team: s.battingTeam.name })))
     .sort((a, b) => b.runs - a.runs)[0];
+  const n = matchNumbers(state);
   const potm = playerOfTheMatch(match);
   const tiles: string[] = [];
-  if (potm)
-    tiles.push(`<div class="tile mom"><div class="tile-k">Man of the match</div><div class="tile-v">${esc(potm.name)}</div><div class="tile-s">${esc(potm.summary)}</div></div>`);
   if (bat && bat.balls)
-    tiles.push(
-      `<div class="tile"><div class="tile-k">Top score</div><div class="tile-n">${bat.runs}<small>${bat.out || bat.retired ? '' : '*'} (${bat.balls})</small></div><div class="tile-s">${esc(playerName(match, bat.id))} · ${esc(bat.team)}</div></div>`,
-    );
+    tiles.push(`<div class="hl"><div class="hl-k">Top score</div><div class="hl-n">${bat.runs}${bat.out || bat.retired ? '' : '*'}<small> (${bat.balls})</small></div><div class="hl-s">${esc(playerName(match, bat.id))} · ${esc(bat.team)}</div></div>`);
   if (bowl)
-    tiles.push(
-      `<div class="tile"><div class="tile-k">Best bowling</div><div class="tile-n">${bowl.wickets}/${bowl.runs}</div><div class="tile-s">${esc(playerName(match, bowl.id))} · ${oversText(bowl.balls)} ov</div></div>`,
-    );
-  tiles.push(
-    `<div class="tile"><div class="tile-k">Boundaries</div><div class="tile-n">${fours}<small> fours</small> ${sixes}<small> sixes</small></div><div class="tile-s">${bigOver && bigOver.runs ? `Biggest over: ${bigOver.runs} (${esc(bigOver.team)}, over ${bigOver.over})` : '&nbsp;'}</div></div>`,
-  );
-  return `<section class="tiles">${tiles.join('')}</section>`;
+    tiles.push(`<div class="hl"><div class="hl-k">Best bowling</div><div class="hl-n">${bowl.wickets}/${bowl.runs}<small> (${oversText(bowl.balls)})</small></div><div class="hl-s">${esc(playerName(match, bowl.id))} · ${esc(bowl.team)}</div></div>`);
+  if (stand && stand.runs)
+    tiles.push(`<div class="hl"><div class="hl-k">Best stand</div><div class="hl-n">${stand.runs}<small> (${stand.balls})</small></div><div class="hl-s">${stand.batters.filter(Boolean).map((id) => esc(playerName(match, id!))).join(' &amp; ')}</div></div>`);
+  const mom = potm
+    ? `<div class="mom"><div class="mom-face">${face(potm.name, 'big')}<span class="mom-medal">★</span></div><div class="mom-body"><div class="mom-k">✦ Man of the match ✦</div><div class="mom-name">${esc(potm.name)}</div><div class="mom-team">${crest(potm.team, 14)}${esc(potm.team)}</div><div class="mom-s">${esc(potm.summary)}</div></div></div>`
+    : '';
+  const numbers = [
+    ['Runs', n.runs],
+    ['Fours', n.fours],
+    ['Sixes', n.sixes],
+    ['Dot balls', n.balls ? `${Math.round((n.dots / n.balls) * 100)}%` : '–'],
+    ['Extras', n.extras],
+    ['Biggest over', n.bigOver && n.bigOver.runs ? `${n.bigOver.runs}<small> · ov ${n.bigOver.over}</small>` : '–'],
+  ]
+    .map(([k, v]) => `<div class="num"><div class="num-v">${v}</div><div class="num-k">${k}</div></div>`)
+    .join('');
+  return `<section class="hls">${mom}<div class="hl-row">${tiles.join('')}</div></section><section class="nums">${numbers}</section>`;
 }
 
 /** Both innings' running totals over by over, wickets marked: who was ahead, and when. */
-function runRace(state: MatchState) {
+function runRace(state: MatchState, dark = false) {
   const lines = state.innings.slice(0, 2).filter((s) => s.legalBalls > 0);
   if (!lines.length) return '';
   const W = 720;
-  const H = 132;
+  const H = dark ? 150 : 140;
   const L = 34;
   const B = 24;
   const overs = Math.max(...lines.map((s) => s.maxBalls / 6));
@@ -76,8 +128,11 @@ function runRace(state: MatchState) {
     .filter((o) => overs <= 12 || o % 2 === 0)
     .map((o) => `<text x="${x(o)}" y="${H - 6}" class="ax" text-anchor="middle">${o}</text>`)
     .join('');
+  const target = state.innings[1].target;
+  const targetLine = target ? `<line x1="${L}" x2="${W - 10}" y1="${y(target)}" y2="${y(target)}" class="tg"/><text x="${W - 12}" y="${y(target) - 4}" class="ax tgt" text-anchor="end">target ${target}</text>` : '';
   const paths = lines
-    .map((s, i) => {
+    .map((s) => {
+      const tint = sideColour(s.battingTeam.name).ink;
       let total = 0;
       const pts: [number, number][] = [[x(0), y(0)]];
       const dots: string[] = [];
@@ -89,31 +144,72 @@ function runRace(state: MatchState) {
         for (let w = 0; w < o.wickets; w++) dots.push(`<circle cx="${x(ox)}" cy="${y(total) - w * 7}" r="3.6" class="wk"/>`);
       });
       const d = pts.map((p, k) => `${k ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-      const area = `${d} L${pts[pts.length - 1][0].toFixed(1)},${y(0)} L${x(0)},${y(0)} Z`;
-      return `<path d="${area}" fill="${INNINGS_TINT[i]}" opacity="0.10"/><path d="${d}" fill="none" stroke="${INNINGS_TINT[i]}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${dots.join('')}`;
+      return `<path d="${d}" fill="none" stroke="${tint}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${dots.join('')}`;
     })
     .join('');
   const legend = lines
-    .map((s, i) => `<span class="lg"><i style="background:${INNINGS_TINT[i]}"></i>${esc(s.battingTeam.name)} ${s.runs}/${s.wickets}</span>`)
+    .map((s) => `<span class="lg"><i style="background:${sideColour(s.battingTeam.name).ink}"></i>${esc(s.battingTeam.name)} ${s.runs}/${s.wickets}</span>`)
     .join('');
-  return `<section class="card race">
-    <div class="card-head"><div class="label">Run race</div><div class="legend">${legend}<span class="lg"><i class="dot"></i>Wicket</span></div></div>
-    <svg viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet">${grid}${ticks}${paths}</svg>
+  return `<section class="race${dark ? ' dark' : ''}">
+    <div class="race-head"><div class="label">Run race · runs by over</div><div class="legend">${legend}<span class="lg"><i class="dot"></i>Wicket</span></div></div>
+    <svg viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet">${grid}${targetLine}${ticks}${paths}</svg>
   </section>`;
 }
 
-function inningsHtml(match: Match, s: InningsState, label: string, tint: string, newPage: boolean) {
+/** Each partnership as a split bar, each batter's runs inside their own colour, as long as it is next to the best. */
+function partnerships(match: Match, s: InningsState) {
+  const list = s.partnerships.filter((p) => p.runs || p.balls);
+  if (!list.length) return '';
+  const most = Math.max(1, ...list.map((p) => p.runs));
+  const bestAt = list.reduce((a, p, i) => (p.runs > list[a].runs ? i : a), 0);
+  const rows = list
+    .map((p, i) => {
+      const ids = p.batters.filter((id): id is string => Boolean(id));
+      const mine = ids.map((id, k) => ({ id, runs: p.by[id] ?? 0, cls: k ? 'b' : 'a' }));
+      const extras = Math.max(0, p.runs - mine.reduce((n, x) => n + x.runs, 0));
+      const segs = [...mine.map((x) => ({ runs: x.runs, cls: x.cls, label: String(x.runs) })), { runs: extras, cls: 'x', label: `+${extras}` }].filter((x) => x.runs > 0);
+      const share = p.runs ? Math.max(0.3, p.runs / most) : 1;
+      const unbroken = i >= s.wickets;
+      const best = i === bestAt && p.runs > 0 && list.length > 1;
+      return `<div class="ps">
+        <div class="ps-top"><span class="ps-w${best ? ' best' : ''}">${best ? '★ ' : ''}${ordinal(i + 1)} wkt</span>${unbroken ? '<span class="ps-un">Unbroken</span>' : ''}<span class="ps-r">${p.runs}<small> off ${p.balls}</small></span></div>
+        <div class="ps-track"><div class="ps-bar" style="width:${(share * 100).toFixed(1)}%">${segs.length ? segs.map((x) => `<span class="seg ${x.cls}" style="flex:${x.runs}">${x.label}</span>`).join('') : '<span class="seg z">no runs</span>'}</div></div>
+        <div class="ps-names">${mine.map((x) => `<span>${esc(playerName(match, x.id))}</span>`).join('')}</div>
+      </div>`;
+    })
+    .join('');
+  return `<div class="box"><div class="label">Partnerships</div><div class="pss">${rows}</div></div>`;
+}
+
+/** Every over as a scorebook line: who bowled it, each ball as a chip, and the over's runs. */
+function overByOver(match: Match, s: InningsState) {
+  const rows = s.overs
+    .map((balls, i) => {
+      if (!balls.length) return '';
+      const t = s.overTotals[i];
+      const who = (s.overBowlers[i] ?? []).map((id) => esc(playerName(match, id))).join(' → ');
+      return `<div class="ob"><span class="ob-n">${i + 1}</span><span class="ob-who">${who}</span><span class="ob-balls">${balls.map((b) => `<i class="bc ${b.tone}">${esc(b.label)}</i>`).join('')}</span><span class="ob-r">${t?.runs ?? 0}${t?.wickets ? `<em>/${t.wickets}</em>` : ''}</span></div>`;
+    })
+    .join('');
+  return rows ? `<div class="box"><div class="label">Over by over</div><div class="obs">${rows}</div></div>` : '';
+}
+
+const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : Math.min(n % 10, 4) % 4] ?? 'th'}`;
+
+function inningsHtml(match: Match, s: InningsState, label: string, newPage: boolean) {
   const extras = s.extras.wide + s.extras.noball + s.extras.bye + s.extras.legbye + s.extras.penalty;
   const atCrease = [s.striker, s.nonStriker];
   const yetToBat = s.battingTeam.players.filter((p) => !s.batters.some((b) => b.id === p.id));
   const topRuns = Math.max(1, ...s.batters.map((b) => b.runs));
+  const tint = sideColour(s.battingTeam.name);
 
   const batting = s.batters
     .map((b) => {
       const notOut = !b.out && !b.retired && atCrease.includes(b.id);
       const marks = `${match.captains?.[s.battingTeam.id] === b.id ? '<span class="mark">c</span>' : ''}${match.keepers?.[s.battingTeam.id] === b.id ? '<span class="mark">wk</span>' : ''}`;
       return `<tr${b.runs === topRuns && b.runs > 0 ? ' class="top"' : ''}>
-        <td class="name"><div class="who">${face(playerName(match, b.id))}${esc(playerName(match, b.id))}${notOut ? '<span class="no">*</span>' : ''}${marks}</div><div class="how${notOut ? ' live' : ''}">${esc(dismissal(match, b))}</div></td>
+        <td class="name"><div class="who">${face(playerName(match, b.id))}<span class="nm">${esc(playerName(match, b.id))}${notOut ? '<span class="no">*</span>' : ''}</span>${marks}</div></td>
+        <td class="out${notOut ? ' live' : ''}">${esc(dismissal(match, b))}</td>
         <td class="runs"><b>${b.runs}</b></td><td>${b.balls}</td><td>${b.fours}</td><td>${b.sixes}</td><td class="dim">${sr(b.runs, b.balls)}</td>
       </tr>`;
     })
@@ -123,57 +219,38 @@ function inningsHtml(match: Match, s: InningsState, label: string, tint: string,
     .filter((b) => b.balls || b.runs)
     .map(
       (b) => `<tr>
-        <td class="name"><div class="who">${face(playerName(match, b.id))}${esc(playerName(match, b.id))}</div>${b.wides || b.noballs ? `<div class="how">${b.wides} wd · ${b.noballs} nb</div>` : ''}</td>
-        <td>${oversText(b.balls)}</td><td>${b.maidens}</td><td>${b.runs}</td><td><span class="wkts${b.wickets >= 2 ? ' hot' : b.wickets ? '' : ' zero'}">${b.wickets}</span></td><td class="dim">${econ(b.runs, b.balls)}</td>
+        <td class="name"><div class="who">${face(playerName(match, b.id))}<span class="nm">${esc(playerName(match, b.id))}</span></div></td>
+        <td>${oversText(b.balls)}</td><td>${b.maidens}</td><td>${dotsBy(s, b.id)}</td><td>${b.runs}</td><td><span class="wkts${b.wickets >= 2 ? ' hot' : b.wickets ? '' : ' zero'}">${b.wickets}</span></td><td class="dim">${b.wides + b.noballs ? `${b.wides}/${b.noballs}` : '–'}</td><td class="dim">${econ(b.runs, b.balls)}</td>
       </tr>`,
     )
     .join('');
 
-  const peak = Math.max(8, ...s.overTotals.map((o) => o.runs));
-  const overs = s.overTotals
-    .map(
-      (o, i) => `<div class="ov">
-        <div class="ov-v">${o.runs}</div>
-        <div class="ov-bar${o.runs >= 10 ? ' hot' : ''}" style="height:${Math.max(3, (o.runs / peak) * 52)}px${o.runs >= 10 ? `;background:${tint}` : ''}"></div>
-        <div class="ov-w">${'<i></i>'.repeat(Math.min(o.wickets, 3))}</div>
-        <div class="ov-n">${i + 1}</div>
-      </div>`,
-    )
-    .join('');
-
-  const fow = s.fallOfWickets
-    .map((f) => `<span class="fw"><b>${f.runs}-${f.wicket}</b> ${esc(playerName(match, f.player))} <em>${f.over}</em></span>`)
-    .join('');
+  const fow = s.fallOfWickets.map((f) => `<span class="fw"><b>${f.runs}-${f.wicket}</b> ${esc(playerName(match, f.player))} <em>${f.over}</em></span>`).join('');
 
   return `<section class="innings${newPage ? ' new-page' : ''}">
-    <div class="inn-head" style="--tint:${tint}">
-      <div><div class="eyebrow">${label}</div><div class="team">${esc(s.battingTeam.name)}</div></div>
-      <div class="inn-total"><div class="total">${s.runs}<span>/${s.wickets}</span></div><div class="inn-meta">${oversText(s.legalBalls)} overs · RR ${rate(s.runs, s.legalBalls)}${s.target ? ` · target ${s.target}` : ''}</div></div>
+    <div class="inn-head" style="--tint:${tint.ink};--deep:${tint.deep}">
+      ${crest(s.battingTeam.name, 40)}
+      <div class="inn-name"><div class="eyebrow">${label}</div><div class="team">${esc(s.battingTeam.name)}</div></div>
+      <div class="inn-total"><div class="total">${s.runs}<span>/${s.wickets}</span></div><div class="inn-meta">${oversText(s.legalBalls)} ov · RR ${rate(s.runs, s.legalBalls)}${s.target ? ` · target ${s.target}` : ''}</div></div>
     </div>
-    <div class="card flush">
-      <table>
-        <thead><tr><th class="name">Batter</th><th class="runs">R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead>
+    <div class="sheet">
+      <table class="bat">
+        <thead><tr><th class="name">Batter</th><th class="out"></th><th class="runs">R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead>
         <tbody>${batting}
-          <tr class="foot"><td class="name">Extras <span class="how">wd ${s.extras.wide} · nb ${s.extras.noball} · b ${s.extras.bye} · lb ${s.extras.legbye}${s.extras.penalty ? ` · pen ${s.extras.penalty}` : ''}</span></td><td class="runs"><b>${extras}</b></td><td colspan="4"></td></tr>
-          <tr class="foot sum"><td class="name">Total</td><td class="runs"><b>${s.runs}/${s.wickets}</b></td><td colspan="4" class="dim">${oversText(s.legalBalls)} overs</td></tr>
+          <tr class="foot"><td class="name">Extras</td><td class="out">wd ${s.extras.wide} · nb ${s.extras.noball} · b ${s.extras.bye} · lb ${s.extras.legbye}${s.extras.penalty ? ` · pen ${s.extras.penalty}` : ''}</td><td class="runs"><b>${extras}</b></td><td colspan="4"></td></tr>
+          <tr class="foot sum"><td class="name">Total</td><td class="out">${oversText(s.legalBalls)} overs · RR ${rate(s.runs, s.legalBalls)}</td><td class="runs"><b>${s.runs}/${s.wickets}</b></td><td colspan="4"></td></tr>
         </tbody>
       </table>
-      ${yetToBat.length ? `<div class="yet"><span class="label">Yet to bat</span> ${yetToBat.map((p) => esc(p.name)).join(' · ')}</div>` : ''}
+      ${yetToBat.length ? `<div class="yet"><span class="label">Did not bat</span> ${yetToBat.map((p) => esc(p.name)).join(' · ')}</div>` : ''}
+      ${fow ? `<div class="fow"><span class="label">Fall of wickets</span><div class="fws">${fow}</div></div>` : ''}
     </div>
-    ${fow ? `<div class="fow"><span class="label">Fall of wickets</span><div class="fws">${fow}</div></div>` : ''}
-    <div class="split">
-      <div class="card flush">
-        <table>
-          <thead><tr><th class="name">Bowler · ${esc(s.bowlingTeam.name)}</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th></tr></thead>
-          <tbody>${bowling || '<tr><td class="name how" colspan="6">No overs bowled</td></tr>'}</tbody>
-        </table>
-      </div>
-      ${
-        s.overTotals.some((o) => o.runs || o.wickets)
-          ? `<div class="card overs"><div class="label">Runs per over</div><div class="ov-row">${overs}</div></div>`
-          : ''
-      }
+    <div class="sheet">
+      <table class="bowl">
+        <thead><tr><th class="name">Bowling · ${esc(s.bowlingTeam.name)}</th><th>O</th><th>M</th><th>Dots</th><th>R</th><th>W</th><th>Wd/Nb</th><th>Econ</th></tr></thead>
+        <tbody>${bowling || '<tr><td class="name dim" colspan="8">No overs bowled</td></tr>'}</tbody>
+      </table>
     </div>
+    <div class="pair">${partnerships(match, s)}${overByOver(match, s)}</div>
   </section>`;
 }
 
@@ -182,9 +259,7 @@ function matchHtml(match: Match, all: Match[]) {
   const series = match.series ? seriesState(all.filter((m) => m.series?.id === match.series!.id)) : null;
   const date = new Date(match.createdAt).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const toss = match.teams.find((t) => t.id === match.toss.winner)?.name ?? '';
-
   const played = playedInnings(match, state);
-  // The cover's scoreboard: each side's main innings, the winner lit.
   const sides = match.teams.map((t) => {
     const s = state.innings.slice(0, 2).find((x) => x.battingTeam.id === t.id && x.legalBalls + x.runs > 0);
     return { t, s, won: state.winner === t.id };
@@ -192,12 +267,13 @@ function matchHtml(match: Match, all: Match[]) {
   const scoreboard = sides
     .map(
       ({ t, s, won }, i) => `<div class="side${won ? ' won' : ''}${state.winner && !won ? ' lost' : ''}${i ? ' right' : ''}">
+        ${crest(t.name, 56)}
         <div class="side-name">${esc(t.name)}${won ? '<span class="win">Won</span>' : ''}</div>
         <div class="side-score">${s ? `${s.runs}<span>/${s.wickets}</span>` : '–'}</div>
-        <div class="side-ov">${s ? `${oversText(s.legalBalls)} overs` : 'Yet to bat'}</div>
+        <div class="side-ov">${s ? `${oversText(s.legalBalls)} overs · RR ${rate(s.runs, s.legalBalls)}` : 'Yet to bat'}</div>
       </div>`,
     )
-    .join('<div class="vs">vs</div>');
+    .join('<div class="vs">v</div>');
 
   return `<article class="match">
     <section class="cover">
@@ -205,18 +281,129 @@ function matchHtml(match: Match, all: Match[]) {
         <div class="brand"><span class="logo">${appIconSvg(24, { id: 'hm' })}</span>Crease</div>
         <div class="cover-date">${esc(date)}</div>
       </div>
-      ${series ? `<div class="series">${esc(series.name)} · Match ${match.series!.number} of ${series.of} · ${esc(series.status)}</div>` : '<div class="series">Match report</div>'}
+      <div class="series">${series ? `${esc(series.name)} · Match ${match.series!.number} of ${series.of} · ${esc(series.status)}` : 'Match report'}</div>
       <div class="board">${scoreboard}</div>
       <div class="result${state.result ? '' : ' live'}">${esc(state.result ?? 'Match in progress')}</div>
       <div class="toss">${esc(toss)} won the toss and chose to ${match.toss.choice} · ${match.rules.overs} overs · ${match.rules.playersPerSide} a side</div>
-      <div class="ghost">${esc(sides.find((x) => x.won)?.t.name ?? 'Crease')}</div>
     </section>
     ${highlights(match, state)}
-    ${played.map(({ s, i, label }) => inningsHtml(match, s, label, INNINGS_TINT[i % 2], i === 1)).join('')}
+    ${played.map(({ s, i, label }) => inningsHtml(match, s, label, i === 1)).join('')}
     ${runRace(state)}
     <footer><span class="logo sm">${appIconSvg(15, { id: 'fm' })}</span> Scored ball by ball with Crease</footer>
   </article>`;
 }
+
+/** The match report's own look, on top of the shared report styles: a green Pavilion cover, brass honours, tidy sheets. */
+const MATCH_STYLE = `<style>
+  :root { --pitch: #0D2418; --pitch2: #17402B; --brass: #C9A24E; --brass-hi: #F6DFA6; --ivory: #F4F1E6; --cyan: #1B9AC9; --violet: #6E56F0; }
+  .cover { position: relative; overflow: hidden; border-radius: 18px; padding: 16px 22px 16px; color: var(--ivory);
+    background: linear-gradient(160deg, var(--pitch2), var(--pitch) 55%, #07120C);
+    background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 46px, transparent 46px 92px), radial-gradient(120% 80% at 50% -10%, rgba(246,223,166,.18), transparent 60%), linear-gradient(160deg, var(--pitch2), var(--pitch) 55%, #07120C); }
+  .cover-top { display: flex; align-items: center; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 2px; font-weight: 800; font-size: 17px; }
+  .cover-date { font-size: 10px; color: rgba(244,241,230,.62); font-weight: 500; }
+  .cover .series { color: var(--brass-hi); margin-top: 12px; }
+  .board { display: flex; align-items: flex-start; gap: 14px; margin-top: 10px; }
+  .side { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+  .side.right { align-items: flex-end; text-align: right; }
+  .crest { display: inline-flex; flex: none; }
+  .crest svg { display: block; width: 100%; height: 100%; }
+  .side-name { font-weight: 800; font-size: 18px; color: rgba(244,241,230,.85); display: flex; align-items: center; gap: 7px; margin-top: 4px; }
+  .win { font-family: Inter, sans-serif; font-size: 8px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; background: var(--volt); color: #0A0A0A; border-radius: 99px; padding: 2px 7px; }
+  .side-score { font-weight: 800; font-size: 50px; line-height: .95; letter-spacing: -1px; color: var(--ivory); }
+  .side-score span { color: rgba(244,241,230,.45); font-size: 28px; }
+  .side.won .side-score { color: var(--volt); }
+  .side-ov { font-size: 10px; color: rgba(244,241,230,.62); }
+  .vs { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 14px; color: var(--brass-hi); width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--brass); display: block; text-align: center; line-height: 27px; margin-top: 70px; flex: none; }
+  .result { display: inline-block; margin-top: 12px; color: #1F1604; background: linear-gradient(180deg, var(--brass-hi), var(--brass)); font-weight: 800; font-size: 17px; padding: 5px 14px 4px; border-radius: 99px; }
+  .result.live { background: var(--red); color: #fff; }
+  .toss { margin-top: 8px; font-size: 10px; color: rgba(244,241,230,.62); }
+
+  .hls { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 2fr); gap: 8px; margin-top: 10px; break-inside: avoid; }
+  .mom { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; border: 1.5px solid var(--brass); background: linear-gradient(160deg, #FFF8E6, #F7ECCE); }
+  .mom-face { position: relative; flex: none; }
+  .mom-medal { position: absolute; right: -4px; bottom: -2px; width: 20px; height: 20px; border-radius: 50%; background: var(--brass); color: #1F1604; font-size: 11px; display: flex; align-items: center; justify-content: center; border: 2px solid #FFF8E6; }
+  .mom-k { font-size: 8px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: #8A6A20; }
+  .mom-name { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 19px; line-height: 1.05; margin-top: 3px; }
+  .mom-team { display: flex; align-items: center; gap: 5px; font-size: 9.5px; color: var(--muted); margin-top: 3px; font-weight: 600; }
+  .mom-s { font-size: 10px; color: #4A3A12; margin-top: 4px; font-weight: 600; }
+  .hl-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+  .hl, .mom { min-width: 0; }
+  .hl { background: var(--soft); border-radius: 14px; padding: 10px 12px; }
+  .hl-k { font-size: 8px; font-weight: 700; letter-spacing: 1.3px; text-transform: uppercase; color: var(--muted); }
+  .hl-n { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 24px; line-height: 1; margin-top: 6px; }
+  .hl-n small { font-size: 12px; color: var(--muted); font-weight: 700; }
+  .hl-s { font-size: 9.5px; color: var(--muted); margin-top: 4px; }
+  .nums { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 8px; border: 1px solid var(--line); border-radius: 14px; break-inside: avoid; }
+  .num { padding: 8px 10px; text-align: center; }
+  .num + .num { border-left: 1px solid var(--line); }
+  .num-v { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 18px; line-height: 1.1; }
+  .num-v small { font-size: 9px; color: var(--muted); font-family: Inter, sans-serif; font-weight: 600; }
+  .num-k { font-size: 8px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; color: var(--muted); margin-top: 2px; }
+
+  .race { margin-top: 10px; border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px 6px; break-inside: avoid; }
+  .race-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
+  .race svg { display: block; }
+  .race .g { stroke: #EEF0EA; stroke-width: 1; }
+  .race .g0 { stroke: #CFD2CA; stroke-width: 1; }
+  .race .tg { stroke: var(--brass); stroke-width: 1.2; stroke-dasharray: 5 4; }
+  .race .ax { font-size: 9px; fill: var(--faint); font-family: Inter, sans-serif; }
+  .race .tgt { fill: #8A6A20; font-weight: 700; }
+  .race .wk { fill: var(--red); stroke: #fff; stroke-width: 1.5; }
+
+  .innings { margin-top: 14px; }
+  .innings.new-page { break-before: page; margin-top: 0; }
+  .inn-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 16px; background: linear-gradient(120deg, var(--pitch2), var(--pitch)); color: var(--ivory); break-after: avoid; }
+  .inn-name { flex: 1; }
+  .inn-head .eyebrow { color: rgba(244,241,230,.62); display: inline-flex; align-items: center; gap: 6px; }
+  .inn-head .eyebrow::before { content: ''; width: 14px; height: 4px; border-radius: 2px; background: var(--tint); }
+  .team { font-weight: 800; font-size: 24px; line-height: 1; margin-top: 3px; color: var(--ivory); }
+  .total { font-weight: 800; font-size: 34px; line-height: .95; color: var(--ivory); }
+  .total span { color: rgba(244,241,230,.45); font-size: 22px; }
+  .inn-meta { font-size: 9.5px; color: rgba(244,241,230,.62); margin-top: 2px; }
+  .sheet { border: 1px solid var(--line); border-radius: 14px; margin-top: 8px; overflow: hidden; break-inside: auto; }
+  .bat th.name, .bat td.name { width: 30%; }
+  .bat th.out, .bat td.out { width: 32%; text-align: left; color: var(--muted); font-size: 9.5px; }
+  .bat td.out.live { color: var(--volt-ink); font-weight: 700; }
+  .bowl th.name, .bowl td.name { width: 38%; }
+  .nm { white-space: nowrap; }
+  .nm .no { margin-left: 2px; }
+  .face.big { width: 54px; height: 54px; font-size: 16px; border: 2px solid var(--brass); background: #fff; color: #8A6A20; }
+  .yet { padding: 7px 12px; border-top: 1px solid var(--line); font-size: 10px; color: #3A3D36; }
+  .fow { padding: 7px 12px 9px; border-top: 1px solid var(--line); margin: 0; }
+  .fws { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; break-inside: avoid; }
+  .box { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+  .pss { display: flex; flex-direction: column; gap: 9px; margin-top: 8px; }
+  .ps-top { display: flex; align-items: baseline; gap: 6px; }
+  .ps-w { font-size: 8.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+  .ps-w.best { color: #8A6A20; background: #F7ECCE; border-radius: 99px; padding: 1px 6px; }
+  .ps-un { font-size: 7.5px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--volt-ink); background: #EEF9C8; border-radius: 99px; padding: 1px 6px; }
+  .ps-r { margin-left: auto; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 14px; }
+  .ps-r small { font-family: Inter, sans-serif; font-size: 9px; color: var(--faint); font-weight: 600; }
+  .ps-track { height: 15px; border-radius: 8px; background: var(--soft); overflow: hidden; margin-top: 3px; }
+  .ps-bar { display: flex; gap: 2px; height: 15px; border-radius: 8px; overflow: hidden; }
+  .seg { min-width: 16px; display: flex; align-items: center; justify-content: center; font-size: 8.5px; font-weight: 800; }
+  .seg.a { background: var(--volt); color: #0A0A0A; }
+  .seg.b { background: var(--violet); color: #fff; }
+  .seg.x { background: #DCDFD6; color: var(--muted); }
+  .seg.z { flex: 1; color: var(--faint); font-weight: 600; }
+  .ps-names { display: flex; justify-content: space-between; gap: 8px; margin-top: 3px; font-size: 9.5px; color: #3A3D36; font-weight: 600; }
+  .obs { display: flex; flex-direction: column; margin-top: 6px; }
+  .ob { display: flex; align-items: center; gap: 7px; padding: 4px 0; border-bottom: 1px solid #F1F2EE; }
+  .ob:last-child { border-bottom: 0; }
+  .ob-n { width: 16px; font-size: 9px; font-weight: 700; color: var(--faint); text-align: right; }
+  .ob-who { width: 82px; font-size: 9px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ob-balls { flex: 1; display: flex; flex-wrap: wrap; gap: 3px; }
+  .bc { font-style: normal; min-width: 17px; height: 17px; padding: 0 3px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; font-size: 8.5px; font-weight: 800; background: var(--soft); color: #3A3D36; }
+  .bc.dot { color: var(--faint); }
+  .bc.four { background: #D6EEF8; color: #0B6C93; }
+  .bc.six { background: var(--volt); color: #0A0A0A; }
+  .bc.wicket { background: var(--red); color: #fff; }
+  .bc.extra { background: #E9E4FF; color: #4A35C9; }
+  .ob-r { width: 30px; text-align: right; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 12px; }
+  .ob-r em { font-style: normal; color: var(--red); font-size: 10px; }
+</style>`;
 
 /** Fonts and styles shared by every printed report (match reports and the record book). */
 export const REPORT_HEAD = `<link rel="preconnect" href="https://fonts.googleapis.com">
@@ -287,6 +474,7 @@ export const REPORT_HEAD = `<link rel="preconnect" href="https://fonts.googleapi
 
   /* Innings */
   .innings { margin-top: 14px; }
+  .innings { margin-top: 14px; }
   .innings.new-page { break-before: page; margin-top: 0; }
   .inn-head { display: flex; justify-content: space-between; align-items: flex-end; margin: 0 2px 8px; break-after: avoid; }
   .inn-head .eyebrow { display: inline-flex; align-items: center; gap: 6px; }
@@ -343,11 +531,11 @@ export const REPORT_HEAD = `<link rel="preconnect" href="https://fonts.googleapi
 
 /** The players' photos for the report being made: a small round one before each name, initials when there's none. */
 let photosNow: Photos = {};
-function face(name: string) {
+function face(name: string, size: '' | 'big' = '') {
   const photo = photoFor(photosNow, name);
-  if (photo) return `<img class="face" src="${photo}" alt="">`;
+  if (photo) return `<img class="face ${size}" src="${photo}" alt="">`;
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
-  return `<span class="face">${esc(initials)}</span>`;
+  return `<span class="face ${size}">${esc(initials)}</span>`;
 }
 
 /** One HTML document, a match after another, ready for printing or turning into a PDF. */
@@ -356,6 +544,7 @@ export function matchReportHtml(matches: Match[], all: Match[] = matches, photos
   const title = matches.length === 1 ? `${matches[0].teams[0].name} vs ${matches[0].teams[1].name}` : `${matches.length} matches`;
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>${esc(title)} · Crease</title>
-${REPORT_HEAD}</head>
+${REPORT_HEAD}${MATCH_STYLE}</head>
 <body>${matches.map((m) => matchHtml(m, all)).join('')}</body></html>`;
 }
+
