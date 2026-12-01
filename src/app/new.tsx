@@ -395,9 +395,14 @@ function NewMatchScreen() {
   // Only the length is chosen here; the club's house rules are the same every match.
   const [rules, setRules] = useState<Omit<Rules, 'playersPerSide'>>(() => ({ ...HOUSE_RULES, overs: (source ?? last)?.rules.overs ?? 10 }));
   // The next match of a series carries the series on; otherwise a series can be started here.
-  const ongoing = continueSeries && source?.series ? seriesState(matches.filter((m) => m.series?.id === source.series!.id)) : null;
-  const [kind, setKind] = useState<'single' | 'series'>('single');
-  const [seriesOf, setSeriesOf] = useState<'3' | '5' | '7'>('3');
+  const ongoing = continueSeries === 'next' && source?.series ? seriesState(matches.filter((m) => m.series?.id === source.series!.id)) : null;
+  // A new series after one ended: the same two sides, a series again, as long as the last one.
+  const fresh = continueSeries === 'new';
+  const [kind, setKind] = useState<'single' | 'series'>(fresh ? 'series' : 'single');
+  const [seriesOf, setSeriesOf] = useState<'3' | '5' | '7'>(() => {
+    const of = String(source?.series?.of ?? 3);
+    return fresh && (of === '5' || of === '7') ? of : '3';
+  });
   const [seriesName, setSeriesName] = useState('');
   const [common, setCommon] = useState(source ? source.teams[0].players.find((p) => p.common)?.name ?? '' : '');
   const toast = useToast();
@@ -521,12 +526,14 @@ function NewMatchScreen() {
     router.replace({ pathname: '/match/[id]', params: { id: match.id } });
   };
 
-  const headTitle = ongoing?.next ? `Match ${ongoing.next}` : source ? 'Rematch' : 'New match';
+  const headTitle = ongoing?.next ? `Match ${ongoing.next}` : fresh && source ? 'New series' : source ? 'Rematch' : 'New match';
   const headSub = ongoing?.next
     ? `${ongoing.name} · best of ${ongoing.of} · ${ongoing.status}`
     : fromAuction
       ? 'The teams from the auction, captains and keepers set. Then the toss.'
-      : source
+      : fresh && source
+        ? 'Same two sides, a fresh scoreline. Then the toss.'
+        : source
         ? 'Same teams. Straight to the toss.'
         : 'The usual two sides, ready to change. Then out to the middle for the toss.';
   const heading = (

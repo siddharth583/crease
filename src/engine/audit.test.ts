@@ -49,6 +49,25 @@ test('a series with ties in it goes to the side that leads once nobody can catch
   assert.equal(s5.winner, 'A');
 });
 
+test('a series ended early goes to the side leading then, or is drawn when level', () => {
+  const series = (n: number, endedAt?: number) => ({ id: 's', name: 'Cup', of: 7, number: n, endedAt });
+  const win = (n: number, endedAt?: number) => ({ ...oneOver(`w${n}`, [4, 4, 4, 4, 4, 4], [1, 1, 1, 1, 1, 1]), series: series(n, endedAt) });
+  // One up in a best of seven is still open...
+  const open = seriesState([win(1)]);
+  assert.equal(open.over, false);
+  assert.equal(open.next, 2);
+  // ...until the sides stop it there.
+  const ended = seriesState([win(1, 1), win(2, 1)]);
+  assert.equal(ended.ended, true);
+  assert.equal(ended.over, true);
+  assert.equal(ended.winner, 'A');
+  assert.equal(ended.next, null);
+  assert.match(ended.status, /A win the series 2–0/);
+  const level = seriesState([{ ...tied(), id: 't1', series: series(1, 1) }]);
+  assert.equal(level.winner, null);
+  assert.match(level.status, /drawn 0–0/);
+});
+
 test('a regular who plays as the common player keeps one career', () => {
   setRegulars(['Joker']);
   const t = team('a', ['Joker']);

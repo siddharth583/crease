@@ -137,7 +137,8 @@ export function QuickTile({ icon, label, onPress, primary, accessibilityLabel }:
  * and how far each is from taking the series.
  */
 export function TrophyRace({ series, onHero }: { series: SeriesState; onHero?: boolean }) {
-  const need = Math.floor(series.of / 2) + 1;
+  // Ended early: the boxes run to the winner's tally, so the side that took it shows a full row.
+  const need = series.ended ? Math.max(1, ...series.wins) : Math.floor(series.of / 2) + 1;
   const textColor = onHero ? hero.text : colors.text;
   const dim = onHero ? hero.muted : colors.muted;
   return (

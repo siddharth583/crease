@@ -313,6 +313,8 @@ export type SeriesState = {
   /** The team that has won it, once one can't be caught. */
   winner: string | null;
   over: boolean;
+  /** Ended early by the sides, before it was settled on the field. */
+  ended: boolean;
   status: string;
   /** Number of the next match to play, or null if the series is over or a match is still being played. */
   next: number | null;
@@ -366,8 +368,11 @@ export function seriesState(seriesMatches: Match[]): SeriesState {
   const leaderIdx = wins[0] > wins[1] ? 0 : wins[1] > wins[0] ? 1 : null;
   // Won once the lead can't be caught in the matches left (ties use matches up without a winner).
   const remaining = Math.max(0, info.of - played);
-  const winner = leaderIdx !== null && wins[leaderIdx] - wins[1 - leaderIdx] > remaining ? teams[leaderIdx] : null;
-  const over = winner !== null || played >= info.of;
+  const settled = leaderIdx !== null && wins[leaderIdx] - wins[1 - leaderIdx] > remaining ? teams[leaderIdx] : null;
+  // Ended early: the series goes to whoever leads then, or is drawn when level.
+  const ended = settled === null && played < info.of && matches.some((m) => m.series!.endedAt);
+  const winner = settled ?? (ended && leaderIdx !== null ? teams[leaderIdx] : null);
+  const over = winner !== null || played >= info.of || ended;
   const [hi, lo] = [Math.max(...wins), Math.min(...wins)];
   const status = winner
     ? `${winner} win the series ${hi}–${lo}`
@@ -408,6 +413,7 @@ export function seriesState(seriesMatches: Match[]): SeriesState {
     ties,
     winner,
     over,
+    ended,
     status,
     next: over || live ? null : lastNumber + 1,
     best,

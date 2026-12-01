@@ -107,4 +107,5 @@ export type Match = {
 
 import type { Interruption } from './dls.ts';
 
-export type SeriesInfo = { id: string; name: string; of: number; number: number };
+/** `endedAt`: when the sides agreed to stop the series early; it goes to whoever leads then. */
+export type SeriesInfo = { id: string; name: string; of: number; number: number; endedAt?: number };

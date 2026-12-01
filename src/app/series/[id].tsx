@@ -11,7 +11,7 @@ import { OvalGround, SeamDivider } from '../../components/cricket.tsx';
 import { MatchTicket, TrophyRace, sideInk } from '../../components/HomeX.tsx';
 import { CountUp, Rise, Sheen } from '../../components/motion.tsx';
 import { TeamCrest } from '../../components/TeamCrest.tsx';
-import { Button, FadeIn, IconButton, PitchStripes, PressableScale, Screen, SectionLabel, useToast } from '../../components/ui.tsx';
+import { Button, FadeIn, IconButton, PitchStripes, PressableScale, Screen, SectionLabel, Sheet, useToast } from '../../components/ui.tsx';
 import { matchState } from '../../engine/engine.ts';
 import { careerStats, seriesState, type SeriesState } from '../../engine/stats.ts';
 import type { Match } from '../../engine/types.ts';
@@ -26,8 +26,9 @@ import { colors, font, gradients, radius, space, type, hero, edge, ownTeamTheme 
 export function SeriesPips({ series, size = 14, onHero }: { series: SeriesState; size?: number; onHero?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', gap: 6 }}>
-      {Array.from({ length: series.of }, (_, i) => {
-        const m = series.matches.find((x) => x.series!.number === i + 1);
+      {/* Ended early: a pip for each match played, rather than every match the series could have run to. */}
+      {(series.ended ? series.matches.map((x) => x.series!.number) : Array.from({ length: series.of }, (_, i) => i + 1)).map((no, i) => {
+        const m = series.matches.find((x) => x.series!.number === no);
         const st = m ? matchState(m) : null;
         const winner = st?.result ? m!.teams.find((t) => t.id === st.winner)?.name ?? 'tie' : null;
         const first = winner && winner.trim().toLowerCase() === series.teams[0].trim().toLowerCase();
@@ -92,11 +93,12 @@ function Leaders({ matches }: { matches: Match[] }) {
 
 export default function SeriesScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { matches } = useMatches();
+  const { matches, saveMatch } = useMatches();
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const { exportAs } = useMatchFiles(toast.show);
   const [exporting, setExporting] = useState<Match[] | null>(null);
+  const [ending, setEnding] = useState(false);
   const inSeries = matches.filter((m) => m.series?.id === id);
   const layout = useLayout();
   const { wide } = layout;
@@ -165,6 +167,40 @@ export default function SeriesScreen() {
       )}
     </>
   );
+  // Ending (or reopening) the series is kept on every match of it, so it travels with any one of them.
+  const setEnded = (endedAt: number | undefined) => {
+    for (const m of s.matches) saveMatch({ ...m, series: { ...m.series!, endedAt } });
+  };
+  const [hi, lo] = [Math.max(...s.wins), Math.min(...s.wins)];
+  const leadIdx = s.wins[0] > s.wins[1] ? 0 : s.wins[1] > s.wins[0] ? 1 : null;
+  // The series award: the trophy to the side that won it.
+  const trophy = s.over && s.winner && (
+    <FadeIn delay={40}>
+      <View style={styles.cup} accessibilityLabel={`Series winners: ${s.winner}, ${hi}–${lo}`}>
+        <LinearGradient pointerEvents="none" colors={gradients.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        <OvalGround opacity={0.07} drift={false} />
+        <Sheen every={6000} strength={0.08} />
+        <View style={styles.cupInner}>
+          <View style={styles.cupIcon}>
+            <Ionicons name="trophy" size={30} color={colors.gold} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text style={styles.mosLabel}>SERIES WINNERS</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+              <TeamCrest name={s.winner} size={26} />
+              <Text style={styles.cupName} numberOfLines={1}>
+                {s.winner}
+              </Text>
+            </View>
+            <Text style={styles.mosLine}>
+              Won {hi}–{lo}
+              {s.ended ? ` · ended after ${s.played} match${s.played === 1 ? '' : 'es'}` : ` · best of ${s.of}`}
+            </Text>
+          </View>
+        </View>
+      </View>
+    </FadeIn>
+  );
   const leader = s.played === 0 ? null : s.wins[0] === s.wins[1] ? 'Level' : s.wins[0] > s.wins[1] ? s.teams[0] : s.teams[1];
 
   return (
@@ -185,7 +221,7 @@ export default function SeriesScreen() {
             <Sheen />
             <View style={styles.eyebrowRow}>
               <Ionicons name="trophy" size={13} color={colors.gold} />
-              <Text style={styles.eyebrow}>SERIES · BEST OF {s.of}</Text>
+              <Text style={styles.eyebrow}>{s.ended ? `SERIES · ENDED AFTER ${s.played}` : `SERIES · BEST OF ${s.of}`}</Text>
             </View>
             <Text style={[styles.name, wide && { fontSize: 48, lineHeight: 54 }]}>{s.name}</Text>
             <View style={styles.scoreline}>
@@ -209,7 +245,7 @@ export default function SeriesScreen() {
               <SeriesPips series={s} onHero />
               {leader && (
                 <Text style={styles.leading} numberOfLines={1}>
-                  {s.over ? 'Won by ' : leader === 'Level' ? '' : 'Leading: '}
+                  {leader === 'Level' ? '' : s.over ? 'Won by ' : 'Leading: '}
                   {leader === 'Level' ? 'Level' : leader}
                 </Text>
               )}
@@ -218,6 +254,7 @@ export default function SeriesScreen() {
           </LinearGradient>
         </FadeIn>
 
+        {trophy}
         {!wide && mosN}
         {s.next !== null && (
           <Button
@@ -235,6 +272,19 @@ export default function SeriesScreen() {
             style={{ marginTop: space.lg }}
           />
         )}
+        {s.over && (
+          <Button
+            label="Start a new series"
+            icon="trophy-outline"
+            variant={s.ended ? 'primary' : 'ghost'}
+            onPress={() => router.push({ pathname: '/new', params: { rematch: last.id, series: 'new' } })}
+            style={{ marginTop: space.lg }}
+          />
+        )}
+        {!s.over && !live && s.played > 0 && (
+          <Button label="End series" icon="flag-outline" variant="ghost" onPress={() => setEnding(true)} style={{ marginTop: space.sm }} />
+        )}
+        {s.ended && <Button label="Reopen series" icon="refresh" variant="ghost" onPress={() => setEnded(undefined)} style={{ marginTop: space.sm }} />}
 
         {s.played > 0 && (
           <>
@@ -288,6 +338,26 @@ export default function SeriesScreen() {
           exportAs(format, chosen);
         }}
       />
+      <Sheet visible={ending} onClose={() => setEnding(false)} title="End the series?">
+        <View style={{ gap: space.md, paddingBottom: space.md }}>
+          <Text style={styles.note}>
+            {leadIdx !== null
+              ? `${s.teams[leadIdx]} lead ${hi}–${lo}, so they win the series and Man of the Series is settled.`
+              : `It's level ${hi}–${lo}, so the series is drawn and Man of the Series is settled.`}{' '}
+            You can reopen it later.
+          </Text>
+          <Button
+            label={leadIdx !== null ? `End it: ${s.teams[leadIdx]} win` : 'End it as a draw'}
+            icon="trophy"
+            onPress={() => {
+              setEnding(false);
+              setEnded(Date.now());
+              toast.show(leadIdx !== null ? `${s.teams[leadIdx]} win the series ${hi}–${lo}` : `Series drawn ${hi}–${lo}`, 'success');
+            }}
+          />
+          <Button variant="ghost" label="Cancel" onPress={() => setEnding(false)} />
+        </View>
+      </Sheet>
       {toast.element}
     </Screen>
   );
@@ -323,6 +393,11 @@ const styles = StyleSheet.create({
   mosRing: { padding: 3, borderRadius: 40, borderWidth: 2, borderColor: colors.gold },
   mosName: { fontFamily: font.posterBlack, fontSize: 25, lineHeight: 28, color: hero.text },
   mosLine: { fontFamily: font.semibold, fontSize: 13, color: hero.muted, marginTop: 2 },
+  cup: { borderRadius: radius.lg, borderWidth: 1.5, borderColor: colors.gold, marginTop: space.md, overflow: 'hidden' },
+  cupInner: { margin: 5, borderRadius: radius.lg - 5, borderWidth: 1, borderColor: hero.ink(0.12), padding: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.lg },
+  cupIcon: { width: 60, height: 60, borderRadius: 30, borderWidth: 2, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center', backgroundColor: hero.ink(0.06) },
+  cupName: { flexShrink: 1, fontFamily: font.posterBlack, fontSize: 25, lineHeight: 30, color: hero.text },
+  note: { color: colors.muted, fontSize: 13, fontFamily: font.regular, lineHeight: 19 },
   leaders: { flexDirection: 'row', gap: space.sm },
   leaderCol: {
     flex: 1,
