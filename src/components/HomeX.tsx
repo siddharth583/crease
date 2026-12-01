@@ -137,8 +137,9 @@ export function QuickTile({ icon, label, onPress, primary, accessibilityLabel }:
  * and how far each is from taking the series.
  */
 export function TrophyRace({ series, onHero }: { series: SeriesState; onHero?: boolean }) {
-  // Ended early: the boxes run to the winner's tally, so the side that took it shows a full row.
-  const need = series.ended ? Math.max(1, ...series.wins) : Math.floor(series.of / 2) + 1;
+  // The wins set out for (3 of a best of 5), or more once a side has gone past them. Ended: the boxes run to the
+  // winner's tally, so the side that took it shows a full row.
+  const need = series.ended ? Math.max(1, ...series.wins) : Math.max(Math.floor(series.of / 2) + 1, ...series.wins);
   const textColor = onHero ? hero.text : colors.text;
   const dim = onHero ? hero.muted : colors.muted;
   return (

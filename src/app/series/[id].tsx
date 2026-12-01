@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlayerAvatar } from '../../components/Avatar.tsx';
-import { ExportSheet } from '../../components/ExportSheet.tsx';
 import { Columns, Page, useLayout } from '../../components/layout.tsx';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,7 +26,7 @@ export function SeriesPips({ series, size = 14, onHero }: { series: SeriesState;
   return (
     <View style={{ flexDirection: 'row', gap: 6 }}>
       {/* Ended early: a pip for each match played, rather than every match the series could have run to. */}
-      {(series.ended ? series.matches.map((x) => x.series!.number) : Array.from({ length: series.of }, (_, i) => i + 1)).map((no, i) => {
+      {(series.ended ? series.matches.map((x) => x.series!.number) : Array.from({ length: series.slots }, (_, i) => i + 1)).map((no, i) => {
         const m = series.matches.find((x) => x.series!.number === no);
         const st = m ? matchState(m) : null;
         const winner = st?.result ? m!.teams.find((t) => t.id === st.winner)?.name ?? 'tie' : null;
@@ -96,8 +95,8 @@ export default function SeriesScreen() {
   const { matches, saveMatch } = useMatches();
   const insets = useSafeAreaInsets();
   const toast = useToast();
-  const { exportAs } = useMatchFiles(toast.show);
-  const [exporting, setExporting] = useState<Match[] | null>(null);
+  const { exportSeries } = useMatchFiles(toast.show);
+  const [exporting, setExporting] = useState(false);
   const [ending, setEnding] = useState(false);
   const inSeries = matches.filter((m) => m.series?.id === id);
   const layout = useLayout();
@@ -106,7 +105,7 @@ export default function SeriesScreen() {
   const bar = (
     <View style={[styles.header, wide && { paddingHorizontal: 0, paddingTop: space.lg, paddingBottom: space.md }]}>
       <IconButton icon="chevron-back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-      {inSeries.length > 0 && <IconButton icon="download-outline" label="Export series" onPress={() => setExporting(inSeries)} />}
+      {inSeries.length > 0 && <IconButton icon="download-outline" label="Export series" onPress={() => setExporting(true)} />}
     </View>
   );
   // A tablet or laptop: the bar lines up with the page under it.
@@ -260,6 +259,7 @@ export default function SeriesScreen() {
           <Button
             label={`Play match ${s.next}`}
             icon="play"
+            variant={s.clinched ? 'ghost' : 'primary'}
             onPress={() => router.push({ pathname: '/new', params: { rematch: last.id, series: 'next' } })}
             style={{ marginTop: space.lg }}
           />
@@ -281,8 +281,16 @@ export default function SeriesScreen() {
             style={{ marginTop: space.lg }}
           />
         )}
+        {!s.over && !live && s.clinched && (
+          <View style={styles.inHand}>
+            <Ionicons name="trophy-outline" size={16} color={colors.gold} />
+            <Text style={styles.inHandText}>
+              {s.clinched} have the {Math.max(...s.wins)} wins they needed. End the series to give them the trophy, or keep playing.
+            </Text>
+          </View>
+        )}
         {!s.over && !live && s.played > 0 && (
-          <Button label="End series" icon="flag-outline" variant="ghost" onPress={() => setEnding(true)} style={{ marginTop: space.sm }} />
+          <Button label="End series" icon="flag-outline" variant={s.clinched ? 'primary' : 'ghost'} onPress={() => setEnding(true)} style={{ marginTop: space.sm }} />
         )}
         {s.ended && <Button label="Reopen series" icon="refresh" variant="ghost" onPress={() => setEnded(undefined)} style={{ marginTop: space.sm }} />}
 
@@ -329,15 +337,27 @@ export default function SeriesScreen() {
         </Columns>
         </Page>
       </ScrollView>
-      <ExportSheet
-        visible={exporting !== null}
-        matches={exporting ?? []}
-        onClose={() => setExporting(null)}
-        onExport={(format, chosen) => {
-          setExporting(null);
-          exportAs(format, chosen);
-        }}
-      />
+      {/* The series as one report; a match's own scorecard is exported from that match. */}
+      <Sheet visible={exporting} onClose={() => setExporting(false)} title="Export the series">
+        <View style={{ gap: space.md, paddingBottom: space.md }}>
+          <Text style={styles.note}>The scoreline, trophy and Man of the Series, every result, and the leading run-scorers and wicket-takers. To export a match's full scorecard, open that match.</Text>
+          {([
+            ['pdf', 'document-text', 'PDF report'],
+            ['image', 'image', 'Picture'],
+          ] as const).map(([format, icon, label], i) => (
+            <Button
+              key={format}
+              label={label}
+              icon={icon}
+              variant={i === 0 ? 'primary' : 'ghost'}
+              onPress={() => {
+                setExporting(false);
+                exportSeries(format, inSeries);
+              }}
+            />
+          ))}
+        </View>
+      </Sheet>
       <Sheet visible={ending} onClose={() => setEnding(false)} title="End the series?">
         <View style={{ gap: space.md, paddingBottom: space.md }}>
           <Text style={styles.note}>
@@ -397,6 +417,8 @@ const styles = StyleSheet.create({
   cupInner: { margin: 5, borderRadius: radius.lg - 5, borderWidth: 1, borderColor: hero.ink(0.12), padding: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.lg },
   cupIcon: { width: 60, height: 60, borderRadius: 30, borderWidth: 2, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center', backgroundColor: hero.ink(0.06) },
   cupName: { flexShrink: 1, fontFamily: font.posterBlack, fontSize: 25, lineHeight: 30, color: hero.text },
+  inHand: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gold, backgroundColor: colors.goldDim },
+  inHandText: { flex: 1, color: colors.text, fontSize: 13, fontFamily: font.semibold, lineHeight: 18 },
   note: { color: colors.muted, fontSize: 13, fontFamily: font.regular, lineHeight: 19 },
   leaders: { flexDirection: 'row', gap: space.sm },
   leaderCol: {

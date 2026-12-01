@@ -120,12 +120,13 @@ test('a series: standings, the leader and the next match', () => {
   assert.ok(s.best, 'a man of the series so far');
 });
 
-test('a series is won as soon as it can’t be caught', () => {
+test('a series that can’t be caught is in hand, and stays open until the sides end it', () => {
   const s = seriesState([inSeries(quickGame(1, 1), 1), inSeries(quickGame(2, 1), 2)]);
-  assert.equal(s.winner, 'Strikers');
-  assert.equal(s.over, true);
-  assert.equal(s.next, null);
-  assert.equal(s.status, 'Strikers win the series 2–0');
+  assert.equal(s.clinched, 'Strikers');
+  assert.equal(s.winner, null);
+  assert.equal(s.over, false);
+  assert.equal(s.next, 3);
+  assert.equal(s.status, 'Strikers lead 2–0');
   const five = seriesState([inSeries(quickGame(1, 6), 1, 5)]);
   assert.match(five.status, /lead 1–0/);
   assert.equal(five.next, 2);

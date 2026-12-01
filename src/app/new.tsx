@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Card, Chip, IconButton, PressableScale, Screen, SectionLabel, Segmented, Stepper, tap, useToast, WideHead } from '../components/ui.tsx';
@@ -9,7 +9,7 @@ import { TossScene, type TossResult } from '../components/TossScene.tsx';
 import { NameSuggestions } from '../components/NameSuggestions.tsx';
 import { auctionState, rosterPlayer, type Auction } from '../engine/auction.ts';
 import { newMatch } from '../engine/engine.ts';
-import { seriesState } from '../engine/stats.ts';
+import { openSeriesBetween, seriesState } from '../engine/stats.ts';
 import type { Match, Rules, SeriesInfo, Team } from '../engine/types.ts';
 import { newId, useMatches } from '../store/matches.tsx';
 import { DEFAULT_TEAMS, HOUSE_RULES } from '../engine/squad.ts';
@@ -404,6 +404,11 @@ function NewMatchScreen() {
     return fresh && (of === '5' || of === '7') ? of : '3';
   });
   const [seriesName, setSeriesName] = useState('');
+  // The matches may still be loading when the screen opens: take the last series' length once they're in.
+  const lastOf = fresh ? source?.series?.of : undefined;
+  useEffect(() => {
+    if (lastOf === 5 || lastOf === 7) setSeriesOf(String(lastOf) as '5' | '7');
+  }, [lastOf]);
   const [common, setCommon] = useState(source ? source.teams[0].players.find((p) => p.common)?.name ?? '' : '');
   const toast = useToast();
   // The toss happens out in the middle once the sides are set: Start match opens it.
@@ -412,6 +417,8 @@ function NewMatchScreen() {
   const [locked, setLocked] = useState(false);
 
   const names = teams.map((t, i) => t.name.trim() || (i === 0 ? 'Team A' : 'Team B'));
+  // A new series between these two sides ends the one still open between them.
+  const stillOpen = kind === 'series' && !ongoing?.next ? openSeriesBetween(matches, names[0], names[1]) : [];
   // A saved team picked for one side isn't offered to the other.
   const savedFor = (side: 0 | 1) => savedTeams.filter((t) => t.name.trim().toLowerCase() !== teams[1 - side].name.trim().toLowerCase());
   const setSizeAll = (n: number) => {
@@ -503,6 +510,10 @@ function NewMatchScreen() {
         ? { id: newId(), name: seriesName.trim() || `${names[0]} vs ${names[1]}`, of: Number(seriesOf), number: 1 }
         : undefined;
     if (series) match.series = series;
+    // A new series between the same two sides ends the one still open between them: it goes to whoever has more wins.
+    if (series && !ongoing?.next)
+      for (const old of openSeriesBetween(matches, built[0].name, built[1].name))
+        for (const m of old.matches) saveMatch({ ...m, series: { ...m.series!, endedAt: Date.now() } });
     // Not confirmed until the scorer says the result stands.
     match.confirmed = false;
     const pick = (key: 'captain' | 'keeper') =>
@@ -576,8 +587,20 @@ function NewMatchScreen() {
           />
           {/* The example name sits here, not in the field, where a narrow column would cut it off. */}
           <Text style={[styles.help, { marginLeft: 0 }]}>
-            E.g. {names[0]} vs {names[1]} Cup. First to {Math.floor(Number(seriesOf) / 2) + 1} wins; Man of the Series is picked across every match.
+            E.g. {names[0]} vs {names[1]} Cup. It runs until you end it, and goes to the side with more wins; Man of the Series is picked across every match.
           </Text>
+          {stillOpen.map((o) => {
+            const [hi, lo] = [Math.max(...o.wins), Math.min(...o.wins)];
+            const lead = hi === lo ? null : o.teams[o.wins[0] > o.wins[1] ? 0 : 1];
+            return (
+              <View key={o.id} style={styles.endsNote}>
+                <Ionicons name="flag-outline" size={14} color={colors.gold} />
+                <Text style={styles.endsNoteText}>
+                  Starting this ends {o.name}: {lead ? `${lead} win it ${hi}–${lo}` : `drawn ${hi}–${lo}`}.
+                </Text>
+              </View>
+            );
+          })}
         </Card>
       )}
     </View>
@@ -794,6 +817,8 @@ const styles = StyleSheet.create({
   markOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   markText: { color: colors.faint, fontSize: 11, fontFamily: font.heavy },
   markTextOn: { color: colors.onAccent },
+  endsNote: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: space.sm },
+  endsNoteText: { flex: 1, color: colors.gold, fontSize: 12, fontFamily: font.semibold },
   seriesInput: {
     color: colors.text,
     fontSize: 15,

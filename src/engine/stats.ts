@@ -310,11 +310,16 @@ export type SeriesState = {
   played: number;
   wins: [number, number];
   ties: number;
-  /** The team that has won it, once one can't be caught. */
+  /** The team that won it, once the series is ended: whoever had more wins. */
   winner: string | null;
+  /** Ended: only ever by hand (End series, or a new series between the same sides), never by the score. */
   over: boolean;
-  /** Ended early by the sides, before it was settled on the field. */
+  /** Ended by the sides (the same as `over`). */
   ended: boolean;
+  /** Matches the series was planned for, or more when the sides kept going: the slots to show. */
+  slots: number;
+  /** One side has the wins it set out for (3 of a best of 5), so the series can be ended now. */
+  clinched: string | null;
   status: string;
   /** Number of the next match to play, or null if the series is over or a match is still being played. */
   next: number | null;
@@ -328,6 +333,17 @@ export function allSeries(matches: Match[]): SeriesState[] {
   return ids
     .map((id) => seriesState(matches.filter((m) => m.series?.id === id)))
     .sort((a, b) => b.matches[b.matches.length - 1].createdAt - a.matches[a.matches.length - 1].createdAt);
+}
+
+/** Series a side has won: ended ones where they had more wins. */
+export function seriesWon(matches: Match[], team: string): number {
+  return allSeries(matches).filter((s) => s.winner && norm(s.winner) === norm(team)).length;
+}
+
+/** Series between these two sides (either way round) that haven't been ended: a new series between them ends these. */
+export function openSeriesBetween(matches: Match[], a: string, b: string): SeriesState[] {
+  const pair = [norm(a), norm(b)].sort().join('|');
+  return allSeries(matches).filter((s) => !s.over && [norm(s.teams[0]), norm(s.teams[1])].sort().join('|') === pair);
 }
 
 export function seriesState(seriesMatches: Match[]): SeriesState {
@@ -366,13 +382,14 @@ export function seriesState(seriesMatches: Match[]): SeriesState {
 
   const needed = Math.floor(info.of / 2) + 1;
   const leaderIdx = wins[0] > wins[1] ? 0 : wins[1] > wins[0] ? 1 : null;
-  // Won once the lead can't be caught in the matches left (ties use matches up without a winner).
+  // The sides decide when a series is over: it carries on, past its planned length too, until they end it. Then it
+  // goes to whoever has more wins, or is drawn when level.
+  const ended = matches.some((m) => m.series!.endedAt);
+  const winner = ended && leaderIdx !== null ? teams[leaderIdx] : null;
+  const over = ended;
+  // Can't be caught in the matches planned (ties use up matches without a winner): ready to be ended.
   const remaining = Math.max(0, info.of - played);
-  const settled = leaderIdx !== null && wins[leaderIdx] - wins[1 - leaderIdx] > remaining ? teams[leaderIdx] : null;
-  // Ended early: the series goes to whoever leads then, or is drawn when level.
-  const ended = settled === null && played < info.of && matches.some((m) => m.series!.endedAt);
-  const winner = settled ?? (ended && leaderIdx !== null ? teams[leaderIdx] : null);
-  const over = winner !== null || played >= info.of || ended;
+  const clinched = !ended && leaderIdx !== null && wins[leaderIdx] - wins[1 - leaderIdx] > remaining ? teams[leaderIdx] : null;
   const [hi, lo] = [Math.max(...wins), Math.min(...wins)];
   const status = winner
     ? `${winner} win the series ${hi}–${lo}`
@@ -414,6 +431,8 @@ export function seriesState(seriesMatches: Match[]): SeriesState {
     winner,
     over,
     ended,
+    slots: Math.max(info.of, ...matches.map((m) => m.series!.number)),
+    clinched,
     status,
     next: over || live ? null : lastNumber + 1,
     best,

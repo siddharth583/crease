@@ -58,6 +58,11 @@ export function backupFileName(matches: Match[], when = new Date(), ext: 'json' 
   return `${clean(`${series ?? 'Crease'} - ${matches.length} matches - ${fileDate(when)}`)}.${ext}`;
 }
 
+/** A series report: "Copan Cup - Series - Copan Strikers vs Copan Royals - 1 Dec 2026". */
+export function seriesFileName(m: Match, when = new Date(), ext: 'pdf' | 'png' = 'pdf') {
+  return `${clean(`${m.series?.name ?? 'Series'} - Series - ${m.teams[0].name} vs ${m.teams[1].name} - ${fileDate(when)}`)}.${ext}`;
+}
+
 /** The record book, as a PDF or picture to read, or a file to load on another phone. */
 export const recordBookFileName = (when = new Date(), ext: 'json' | 'pdf' | 'png' = 'pdf') => `Crease Record Book - ${fileDate(when)}.${ext}`;
 

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeBackup, mergeMatches, parseBackup } from './backup.ts';
 import { addEvent, matchState, newMatch, setOvers, startSuperOver } from './engine.ts';
-import { careerStats, keyFor, playerOfTheMatch, seriesState, setRegulars } from './stats.ts';
+import { careerStats, keyFor, openSeriesBetween, playerOfTheMatch, seriesState, seriesWon, setRegulars } from './stats.ts';
 import type { BallEvent, InningsEvent, Match, Rules, Team } from './types.ts';
 
 const team = (id: string, names: string[]): Team => ({ id, name: id.toUpperCase(), players: names.map((n, i) => ({ id: `${id}${i + 1}`, name: n })) });
@@ -36,33 +36,42 @@ test('the overs can’t be changed in a super over: it would reopen the first in
   assert.equal(setOvers(m, 3), m);
 });
 
-test('a series with ties in it goes to the side that leads once nobody can catch them', () => {
+test('a series is never ended by the score: it is in hand once the lead cannot be caught, and goes on until ended', () => {
   const series = (n: number) => ({ id: 's', name: 'Cup', of: 3, number: n });
   const win = { ...oneOver('w', [4, 4, 4, 4, 4, 4], [1, 1, 1, 1, 1, 1]), series: series(1) };
   const tie2 = { ...tied(), id: 't2', series: series(2) };
   const tie3 = { ...tied(), id: 't3', series: series(3) };
+  // Every planned match played: still open, A have it in hand, and a fourth match can be played.
   const s = seriesState([win, tie2, tie3]);
-  assert.equal(s.winner, 'A');
-  assert.match(s.status, /win the series 1–0/);
-  // Two up with one to play is won already.
-  const s5 = seriesState([1, 2].map((n) => ({ ...oneOver(`w${n}`, [4, 4, 4, 4, 4, 4], [1, 1, 1, 1, 1, 1]), series: { ...series(n), of: 3 } })));
-  assert.equal(s5.winner, 'A');
+  assert.equal(s.over, false);
+  assert.equal(s.winner, null);
+  assert.equal(s.clinched, 'A');
+  assert.equal(s.next, 4);
+  assert.match(s.status, /A lead 1–0/);
+  // Two up with one to play is in hand too, not over.
+  const s5 = seriesState([1, 2].map((n) => ({ ...oneOver(`w${n}`, [4, 4, 4, 4, 4, 4], [1, 1, 1, 1, 1, 1]), series: series(n) })));
+  assert.equal(s5.clinched, 'A');
+  assert.equal(s5.over, false);
+  // A match past the planned length adds a slot.
+  const extra = seriesState([win, tie2, tie3, { ...tied(), id: 't4', series: series(4) }]);
+  assert.equal(extra.slots, 4);
 });
 
-test('a series ended early goes to the side leading then, or is drawn when level', () => {
+test('an ended series goes to the side with more wins, or is drawn when level', () => {
   const series = (n: number, endedAt?: number) => ({ id: 's', name: 'Cup', of: 7, number: n, endedAt });
   const win = (n: number, endedAt?: number) => ({ ...oneOver(`w${n}`, [4, 4, 4, 4, 4, 4], [1, 1, 1, 1, 1, 1]), series: series(n, endedAt) });
-  // One up in a best of seven is still open...
   const open = seriesState([win(1)]);
   assert.equal(open.over, false);
   assert.equal(open.next, 2);
-  // ...until the sides stop it there.
   const ended = seriesState([win(1, 1), win(2, 1)]);
-  assert.equal(ended.ended, true);
   assert.equal(ended.over, true);
   assert.equal(ended.winner, 'A');
   assert.equal(ended.next, null);
   assert.match(ended.status, /A win the series 2–0/);
+  assert.equal(seriesWon([win(1, 1), win(2, 1)], 'a'), 1);
+  assert.equal(seriesWon([win(1)], 'A'), 0);
+  assert.equal(openSeriesBetween([win(1)], 'B', 'A').length, 1);
+  assert.equal(openSeriesBetween([win(1, 1)], 'A', 'B').length, 0);
   const level = seriesState([{ ...tied(), id: 't1', series: series(1, 1) }]);
   assert.equal(level.winner, null);
   assert.match(level.status, /drawn 0–0/);

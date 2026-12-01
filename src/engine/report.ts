@@ -1,7 +1,7 @@
 import { appIconSvg } from './mark.ts';
 import { teamLogoSvg } from './teamLogos.ts';
 import { dismissal, matchState, oversText, playerName, type InningsState, type MatchState } from './engine.ts';
-import { playerOfTheMatch, seriesState } from './stats.ts';
+import { careerStats, playerOfTheMatch, seriesState } from './stats.ts';
 import type { Match } from './types.ts';
 import { photoFor, type Photos } from './photos.ts';
 
@@ -548,3 +548,194 @@ ${REPORT_HEAD}${MATCH_STYLE}</head>
 <body>${matches.map((m) => matchHtml(m, all)).join('')}</body></html>`;
 }
 
+
+/**
+ * A series in one report: the scoreline and who won it, the trophy and Man of the Series, the series in numbers, every
+ * result with its Man of the Match, the leading run-scorers and wicket-takers, and the best days with bat and ball.
+ * Each match's own scorecard is exported from that match.
+ */
+export function seriesReportHtml(seriesMatches: Match[], photos: Photos = {}): string {
+  photosNow = photos;
+  const s = seriesState(seriesMatches);
+  const done = s.matches.filter((m) => matchState(m).result);
+  const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const span = s.matches.length ? `${day(s.matches[0].createdAt)} – ${day(s.matches[s.matches.length - 1].createdAt)}` : '';
+  const [hi, lo] = [Math.max(...s.wins), Math.min(...s.wins)];
+  const leadIdx = s.wins[0] > s.wins[1] ? 0 : s.wins[1] > s.wins[0] ? 1 : null;
+  const eyebrow = `Series · best of ${s.of} · ${s.over ? `ended after ${s.played}` : `${s.played} played`}${s.ties ? ` · ${s.ties} tied` : ''}`;
+
+  const board = s.teams
+    .map((t, i) => {
+      const won = s.winner ? s.winner === t : !s.over && leadIdx === i;
+      return `<div class="side${won ? ' won' : ''}${i ? ' right' : ''}">
+        ${crest(t, 56)}
+        <div class="side-name">${esc(t)}${s.winner === t ? '<span class="win">Winners</span>' : ''}</div>
+        <div class="side-score">${s.wins[i]}<span> win${s.wins[i] === 1 ? '' : 's'}</span></div>
+      </div>`;
+    })
+    .join('<div class="vs">v</div>');
+
+  // The trophy (once it's ended) and Man of the Series, side by side.
+  const cup = s.over
+    ? `<div class="mom"><div class="cup">🏆</div><div class="mom-body"><div class="mom-k">✦ ${s.winner ? 'Series winners' : 'Series drawn'} ✦</div><div class="mom-name">${s.winner ? esc(s.winner) : `${esc(s.teams[0])} &amp; ${esc(s.teams[1])}`}</div><div class="mom-s">${s.winner ? `Won ${hi}–${lo}` : `Level ${hi}–${lo}`} · ${s.played} match${s.played === 1 ? '' : 'es'}</div></div></div>`
+    : `<div class="mom open"><div class="cup">🏆</div><div class="mom-body"><div class="mom-k">Series still on</div><div class="mom-name">${leadIdx === null ? `Level ${hi}–${lo}` : `${esc(s.teams[leadIdx])} lead ${hi}–${lo}`}</div><div class="mom-s">The trophy goes to whoever has more wins when it ends</div></div></div>`;
+  const mos = s.best
+    ? `<div class="mom"><div class="mom-face">${face(s.best.name, 'big')}<span class="mom-medal">★</span></div><div class="mom-body"><div class="mom-k">✦ Man of the series${s.over ? '' : ' so far'} ✦</div><div class="mom-name">${esc(s.best.name)}</div><div class="mom-team">${crest(s.best.team, 14)}${esc(s.best.team)}</div><div class="mom-s">${esc(s.best.summary)}</div></div></div>`
+    : '';
+
+  // The series in numbers.
+  const states = done.map((m) => ({ m, st: matchState(m) }));
+  const inns = states.flatMap(({ m, st }) => st.innings.slice(0, 2).filter((x) => x.legalBalls > 0).map((x) => ({ m, x })));
+  const sum = (f: (x: InningsState) => number) => inns.reduce((n, { x }) => n + f(x), 0);
+  const highest = [...inns].sort((a, b) => b.x.runs - a.x.runs)[0];
+  const numbers = [
+    ['Matches', done.length],
+    ['Runs', sum((x) => x.runs)],
+    ['Wickets', sum((x) => x.wickets)],
+    ['Fours', sum((x) => x.batters.reduce((n, b) => n + b.fours, 0))],
+    ['Sixes', sum((x) => x.batters.reduce((n, b) => n + b.sixes, 0))],
+    ['Highest total', highest ? `${highest.x.runs}/${highest.x.wickets}<small> · ${esc(highest.x.battingTeam.name.split(' ').pop()!)}</small>` : '–'],
+  ]
+    .map(([k, v]) => `<div class="num"><div class="num-v">${v}</div><div class="num-k">${k}</div></div>`)
+    .join('');
+
+  // Every match: both scores, the result and the Man of the Match.
+  const scoreOf = (st: MatchState, teamId: string) => {
+    const x = st.innings.slice(0, 2).find((i) => i.battingTeam.id === teamId && i.legalBalls + i.runs > 0);
+    return x ? `${x.runs}/${x.wickets} <small>(${oversText(x.legalBalls)})</small>` : '–';
+  };
+  const results = s.matches
+    .map((m) => {
+      const st = matchState(m);
+      const winner = m.teams.find((t) => t.id === st.winner);
+      const potm = st.result ? playerOfTheMatch(m) : null;
+      const a = m.teams.find((t) => t.name.trim().toLowerCase() === s.teams[0].trim().toLowerCase()) ?? m.teams[0];
+      const b = m.teams.find((t) => t.id !== a.id)!;
+      const dot = winner ? `<i class="rd" style="background:${sideColour(winner.name).ink}"></i>` : '<i class="rd tie"></i>';
+      return `<tr>
+        <td class="mn">${m.series!.number}</td>
+        <td class="dt">${esc(new Date(m.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}</td>
+        <td class="sc${st.winner === a.id ? ' w' : ''}">${scoreOf(st, a.id)}</td>
+        <td class="sc${st.winner === b.id ? ' w' : ''}">${scoreOf(st, b.id)}</td>
+        <td class="rs">${st.result ? `${dot}${esc(st.result)}` : '<span class="live">In progress</span>'}</td>
+        <td class="pm">${potm ? `<div class="pmw">${face(potm.name)}<span>${esc(potm.name)}</span></div>` : ''}</td>
+      </tr>`;
+    })
+    .join('');
+
+  // The leaders, with bat and with ball.
+  const careers = careerStats(done);
+  const runs = [...careers].filter((c) => c.batting.runs > 0).sort((x, y) => y.batting.runs - x.batting.runs).slice(0, 5);
+  const wkts = [...careers].filter((c) => c.bowling.wickets > 0).sort((x, y) => y.bowling.wickets - x.bowling.wickets || x.bowling.runs - y.bowling.runs).slice(0, 5);
+  const who = (c: (typeof careers)[number], i: number) =>
+    `<td class="rk">${i + 1}</td><td class="name"><div class="who">${face(c.name)}<span class="nm">${esc(c.name)}</span></div><div class="tm">${esc(c.team)}</div></td>`;
+  const runRows = runs
+    .map((c, i) => {
+      const b = c.batting;
+      const outs = b.innings - b.notOuts;
+      return `<tr>${who(c, i)}<td><b>${b.runs}</b></td><td>${b.innings}</td><td>${b.highest}${b.highestNotOut ? '*' : ''}</td><td class="dim">${outs ? (b.runs / outs).toFixed(1) : '–'}</td><td class="dim">${sr(b.runs, b.balls)}</td></tr>`;
+    })
+    .join('');
+  const wktRows = wkts
+    .map((c, i) => {
+      const w = c.bowling;
+      return `<tr>${who(c, i)}<td><b>${w.wickets}</b></td><td>${oversText(w.balls)}</td><td>${w.best ? `${w.best.wickets}/${w.best.runs}` : '–'}</td><td class="dim">${econ(w.runs, w.balls)}</td></tr>`;
+    })
+    .join('');
+
+  // The best days: top innings and best figures in a single match.
+  const lines = careers.flatMap((c) => c.history.map((h) => ({ c, h })));
+  const topInns = lines
+    .filter(({ h }) => h.bat && h.bat.runs > 0)
+    .sort((x, y) => y.h.bat!.runs - x.h.bat!.runs || x.h.bat!.balls - y.h.bat!.balls)
+    .slice(0, 3);
+  const topSpells = lines
+    .filter(({ h }) => h.bowl && h.bowl.wickets > 0)
+    .sort((x, y) => y.h.bowl!.wickets - x.h.bowl!.wickets || x.h.bowl!.runs - y.h.bowl!.runs)
+    .slice(0, 3);
+  const matchNo = (id: string) => s.matches.find((m) => m.id === id)?.series!.number;
+  const best = (title: string, list: typeof lines, fig: (h: (typeof lines)[number]['h']) => string) =>
+    `<div class="box"><div class="label">${title}</div><div class="bests">${list
+      .map(({ c, h }) => `<div class="bd">${face(c.name)}<div class="bd-who"><div class="bd-n">${esc(c.name)}</div><div class="bd-s">v ${esc(h.opponent)} · match ${matchNo(h.matchId) ?? ''}</div></div><div class="bd-f">${fig(h)}</div></div>`)
+      .join('') || '<div class="bd-s">None yet</div>'}</div></div>`;
+
+  const body = `<article class="match">
+    <section class="cover">
+      <div class="cover-top">
+        <div class="brand"><span class="logo">${appIconSvg(24, { id: 'hs' })}</span>Crease</div>
+        <div class="cover-date">${esc(span)}</div>
+      </div>
+      <div class="series">${esc(eyebrow)}</div>
+      <div class="s-name">${esc(s.name)}</div>
+      <div class="board">${board}</div>
+      <div class="result${s.over ? '' : ' open'}">${esc(s.status)}</div>
+    </section>
+    <section class="hls s-hls">${cup}${mos}</section>
+    <section class="nums">${numbers}</section>
+
+    <div class="s-title">Results</div>
+    <div class="sheet"><table class="res">
+      <thead><tr><th class="mn">#</th><th class="dt">Date</th><th class="sc">${esc(s.teams[0])}</th><th class="sc">${esc(s.teams[1])}</th><th class="rs">Result</th><th class="pm">Man of the match</th></tr></thead>
+      <tbody>${results}</tbody>
+    </table></div>
+
+    <div class="pair s-pair">
+      <div><div class="s-title">Most runs</div><div class="sheet"><table class="ld">
+        <thead><tr><th class="rk"></th><th class="name">Batter</th><th>R</th><th>Inn</th><th>HS</th><th>Avg</th><th>SR</th></tr></thead>
+        <tbody>${runRows || '<tr><td class="name">No runs yet</td></tr>'}</tbody></table></div></div>
+      <div><div class="s-title">Most wickets</div><div class="sheet"><table class="ld">
+        <thead><tr><th class="rk"></th><th class="name">Bowler</th><th>W</th><th>O</th><th>Best</th><th>Econ</th></tr></thead>
+        <tbody>${wktRows || '<tr><td class="name">No wickets yet</td></tr>'}</tbody></table></div></div>
+    </div>
+    <div class="pair">
+      ${best('Top scores', topInns, (h) => `${h.bat!.runs}${h.bat!.notOut ? '*' : ''}<small> (${h.bat!.balls})</small>`)}
+      ${best('Best bowling', topSpells, (h) => `${h.bowl!.wickets}/${h.bowl!.runs}<small> (${oversText(h.bowl!.balls)})</small>`)}
+    </div>
+    <footer><span class="logo sm">${appIconSvg(15, { id: 'fs' })}</span> Scored ball by ball with Crease</footer>
+  </article>`;
+
+  return `<!doctype html>
+<html><head><meta charset="utf-8"><title>${esc(s.name)} · Crease</title>
+${REPORT_HEAD}${MATCH_STYLE}${SERIES_STYLE}</head>
+<body>${body}</body></html>`;
+}
+
+/** The series report's own pieces, on top of the match report's look. */
+const SERIES_STYLE = `<style>
+  .s-name { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 34px; line-height: 1; letter-spacing: -.6px; margin-top: 4px; }
+  .cover .side-score span { font-size: 16px; letter-spacing: 0; }
+  .cover .vs { margin-top: 64px; }
+  .result.open { background: rgba(244,241,230,.12); color: var(--ivory); border: 1px solid rgba(244,241,230,.25); }
+  .s-hls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cup { flex: none; width: 54px; height: 54px; border-radius: 50%; border: 2px solid var(--brass); background: #fff; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+  .mom.open { border-style: dashed; background: var(--soft); border-color: var(--line); }
+  .mom.open .mom-name { font-size: 16px; }
+  .s-title { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 15px; margin: 14px 2px 0; break-after: avoid; }
+  .s-pair { margin-top: 0; }
+  .res th, .res td { padding-left: 8px; padding-right: 8px; }
+  .res .mn { width: 5%; text-align: center; font-weight: 800; }
+  .res .dt { width: 9%; text-align: left; color: var(--muted); white-space: nowrap; }
+  .res .sc { width: 15%; text-align: left; white-space: nowrap; }
+  .res td.sc small { color: var(--faint); font-size: 8.5px; }
+  .res td.sc.w { font-weight: 800; }
+  .res .rs { text-align: left; font-weight: 600; }
+  .res .pm { width: 25%; text-align: left; }
+  .pmw { display: flex; align-items: center; gap: 5px; font-size: 9.5px; color: #3A3D36; font-weight: 600; white-space: nowrap; }
+  .rd { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+  .rd.tie { background: var(--faint); }
+  .live { color: var(--red); font-weight: 700; }
+  .ld { table-layout: fixed; }
+  .ld th, .ld td { padding-left: 4px; padding-right: 6px; }
+  .ld .rk { width: 18px; text-align: center; color: var(--faint); font-weight: 800; padding-left: 6px; }
+  .ld th.name, .ld td.name { width: auto; }
+  .ld th:not(.name):not(.rk), .ld td:not(.name):not(.rk) { width: 11%; }
+  .ld .nm { white-space: normal; }
+  .ld .tm { font-size: 8.5px; color: var(--faint); margin: 1px 0 0 26px; }
+  .bests { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .bd { display: flex; align-items: center; gap: 8px; }
+  .bd-who { flex: 1; min-width: 0; }
+  .bd-n { font-weight: 700; font-size: 10.5px; }
+  .bd-s { font-size: 9px; color: var(--muted); }
+  .bd-f { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 17px; white-space: nowrap; }
+  .bd-f small { font-family: Inter, sans-serif; font-size: 9px; color: var(--faint); font-weight: 600; }
+</style>`;

@@ -300,7 +300,7 @@ export function ResultView({ match, state, matches, a }: { match: Match; state: 
       <View style={{ gap: space.sm, marginTop: space.lg }}>
         {state.result === 'Match tied' && match.innings.length < 4 && a.canScore && <Button label="Play a super over" icon="flash" onPress={a.onSuperOver} />}
         {!a.isScorer ? null : series?.next ? (
-          <Button label={`Next: match ${series.next} of ${series.of}`} icon="play-forward" onPress={() => router.push({ pathname: '/new', params: { rematch: match.id, series: 'next' } })} />
+          <Button label={series.next > series.of ? `Next: match ${series.next}` : `Next: match ${series.next} of ${series.of}`} icon="play-forward" onPress={() => router.push({ pathname: '/new', params: { rematch: match.id, series: 'next' } })} />
         ) : (
           <Button label="Rematch" icon="repeat" onPress={() => router.push({ pathname: '/new', params: { rematch: match.id } })} />
         )}

@@ -14,7 +14,7 @@ import { FormChips, RoleIcon, ROLE_NAME, useSquadByName } from '../../components
 import { Columns, Page, useLayout } from '../../components/layout.tsx';
 import { Card, IconButton, PageToneProvider, PitchStripes, PressableScale, Screen, SectionLabel, usePageTone } from '../../components/ui.tsx';
 import { headToHead, teamNames } from '../../engine/records.ts';
-import { keyFor } from '../../engine/stats.ts';
+import { allSeries, keyFor, seriesWon } from '../../engine/stats.ts';
 import { teamProfile, type TeamLeader, type TeamResult } from '../../engine/teamPage.ts';
 import { overall } from '../../engine/squad.ts';
 import { nameKey, recentResults, sideStrength, strengthOf, strengths } from '../../engine/teams.ts';
@@ -129,6 +129,7 @@ export default function TeamScreen() {
   const roster = useSquadByName();
   const side = teamTheme(name);
   const t = useMemo(() => teamProfile(matches, name), [matches, name]);
+  const playedSeries = useMemo(() => allSeries(matches).some((x) => x.teams.some((n) => n.trim().toLowerCase() === name.trim().toLowerCase())), [matches, name]);
   const table = useMemo(() => strengths(matches, squad), [matches, squad]);
   // Its squad: the usual side under this name, else whoever played for it last.
   const team = savedTeams.find((x) => nameKey(x.name) === nameKey(name)) ?? [...matches].sort((a, b) => b.createdAt - a.createdAt).flatMap((m) => m.teams).find((x) => nameKey(x.name) === nameKey(name));
@@ -284,6 +285,8 @@ export default function TeamScreen() {
         ['Lost', t.lost],
         // Ties and draws too, so they add up to the matches played.
         [t.drawn ? (t.tied ? 'Tied/drawn' : 'Drawn') : 'Tied', t.tied + t.drawn],
+        // Once they've played a series: how many they've won.
+        ...(playedSeries ? [['Series won', seriesWon(matches, t.name)] as [string, number]] : []),
       ]
     : [];
   const crestSize = wide ? 132 : 96;

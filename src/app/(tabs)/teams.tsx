@@ -29,7 +29,7 @@ import {
   type SideStrength,
   type Strength,
 } from '../../engine/teams.ts';
-import { isPlaceholder } from '../../engine/stats.ts';
+import { allSeries, isPlaceholder, seriesWon } from '../../engine/stats.ts';
 import { teamProfile } from '../../engine/teamPage.ts';
 import type { Match, Team } from '../../engine/types.ts';
 import { newId, useMatches } from '../../store/matches.tsx';
@@ -259,6 +259,8 @@ function TeamDoors({ table }: { table: Map<string, Strength> }) {
         const t = teamProfile(matches, team.name);
         const power = sideStrength(team.players.filter((p) => !p.common).map((p) => strengthOf(table, p.name))).power;
         const form = recentResults(matches, team.name);
+        const series = allSeries(matches).filter((x) => x.teams.some((n) => n.trim().toLowerCase() === team.name.trim().toLowerCase()));
+        const titles = seriesWon(matches, team.name);
         return (
           <Rise key={team.id} index={i} step={110} style={{ flex: 1, minWidth: 0 }}>
             <PressableScale
@@ -287,6 +289,14 @@ function TeamDoors({ table }: { table: Map<string, Strength> }) {
                 <Text style={styles.doorRecord} numberOfLines={1}>
                   {t.played ? `${t.played} played · ${t.won}W ${t.lost}L` : 'No matches yet'}
                 </Text>
+                {series.length > 0 && (
+                  <View style={styles.doorCups} accessibilityLabel={`${titles} series won`}>
+                    <Ionicons name="trophy" size={13} color={colors.gold} />
+                    <Text style={styles.doorCupsText}>
+                      {titles} series won
+                    </Text>
+                  </View>
+                )}
                 {form.length > 0 && <FormChips results={form} size={wide ? 26 : 21} accent={th.accent} onAccent={th.onAccent} onDark delay={300 + i * 150} />}
                 <View style={[styles.doorGo, { backgroundColor: th.accent }]}>
                   <Text style={[styles.doorGoText, { color: th.onAccent }]}>View team</Text>
@@ -1022,6 +1032,8 @@ const styles = StyleSheet.create({
   doorPowerKey: { color: hero.muted, fontSize: 9, fontFamily: font.semibold, letterSpacing: 0.6, textTransform: 'uppercase' },
   doorWide: { padding: space.xl, minHeight: 300, gap: 10 },
   doorName: { fontFamily: font.posterBlack, fontSize: 22, lineHeight: 26, color: hero.text, letterSpacing: -0.6 },
+  doorCups: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  doorCupsText: { color: colors.gold, fontSize: 12, fontFamily: font.bold },
   doorRecord: { color: hero.muted, fontSize: 13, fontFamily: font.semibold, ...type.num },
   doorGo: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 36, paddingHorizontal: space.md, borderRadius: radius.pill, marginTop: 'auto' },
   doorGoText: { fontSize: 14, fontFamily: font.bold },

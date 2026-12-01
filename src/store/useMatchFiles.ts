@@ -1,9 +1,9 @@
 import { useCallback } from 'react';
-import { backupFileName, fullBackupFileName, makeBackup, parseBackup, recordBookFileName } from '../engine/backup.ts';
+import { backupFileName, fullBackupFileName, makeBackup, parseBackup, recordBookFileName, seriesFileName } from '../engine/backup.ts';
 import { recordBookHtml } from '../engine/recordBook.ts';
 import type { Match } from '../engine/types.ts';
 import type { ToastTone } from '../components/ui.tsx';
-import { matchReportHtml } from '../engine/report.ts';
+import { matchReportHtml, seriesReportHtml } from '../engine/report.ts';
 import { pickTextFile, savePdf, saveReportImage, saveTextFile } from './files.ts';
 import { useMatches } from './matches.tsx';
 import { useSquad } from './squad.ts';
@@ -79,6 +79,23 @@ export function useMatchFiles(notify: (text: string, tone?: ToastTone) => void) 
     [notify, matches, photos],
   );
 
+  /** A series as one report: its scoreline, trophy, results and leaders, not each match's scorecard. */
+  const exportSeries = useCallback(
+    async (format: 'pdf' | 'image', seriesMatches: Match[]) => {
+      if (!seriesMatches.length) return;
+      const html = seriesReportHtml(seriesMatches, photos);
+      try {
+        notify(format === 'pdf' ? 'Making the PDF…' : 'Making the picture…', 'info');
+        const result = format === 'pdf' ? await savePdf(seriesFileName(seriesMatches[0], new Date(), 'pdf'), html) : await saveReportImage(seriesFileName(seriesMatches[0], new Date(), 'png'), html);
+        if (result === 'downloaded') notify(format === 'pdf' ? 'Series PDF saved to your downloads' : 'Series picture saved to your downloads');
+        if (result === 'shared') notify('Series report ready to send');
+      } catch {
+        notify(format === 'pdf' ? 'Couldn’t make the PDF. Try again.' : 'Couldn’t make the picture. Try again.', 'error');
+      }
+    },
+    [notify, photos],
+  );
+
   /** Export chosen matches in the format picked in the export sheet. */
   const exportAs = useCallback(
     (format: 'pdf' | 'image' | 'file', which: Match[]) => (format === 'pdf' ? exportPdf(which) : format === 'image' ? exportImage(which) : exportMatches(which)),
@@ -135,5 +152,5 @@ export function useMatchFiles(notify: (text: string, tone?: ToastTone) => void) 
     }
   }, [importMatches, importSquad, notify]);
 
-  return { exportMatches, exportPdf, exportImage, exportAs, exportAll: () => exportMatches(matches), exportEverything, exportRecordBook, importFile };
+  return { exportMatches, exportPdf, exportImage, exportAs, exportSeries, exportAll: () => exportMatches(matches), exportEverything, exportRecordBook, importFile };
 }
