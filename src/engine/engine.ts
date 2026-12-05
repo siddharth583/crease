@@ -423,8 +423,6 @@ export function chaseTargetInfo(match: Match, firstRuns: number): { target: numb
   return { target: firstRuns + 1, method: 'normal' };
 }
 
-export const chaseTarget = (match: Match, firstRuns: number) => chaseTargetInfo(match, firstRuns).target;
-
 export function matchState(match: Match): MatchState {
   const first = inningsState(match, 0, null);
   const { target, method } = chaseTargetInfo(match, first.runs);
@@ -516,7 +514,6 @@ export function movePlayer(match: Match, playerId: string): Match | string {
   if (!from) return 'That player isn’t in this match.';
   const player = from.players.find((p) => p.id === playerId)!;
   if (player.common) return `${player.name} already plays for both sides.`;
-  const to = match.teams.find((t) => t !== from)!;
   const state = matchState(match);
   const played = state.innings.some((inn) => inn.batters.some((b) => b.id === playerId) || inn.bowlers.some((b) => b.id === playerId));
   if (played) return `${player.name} has already batted or bowled for ${from.name}, so stays with them.`;

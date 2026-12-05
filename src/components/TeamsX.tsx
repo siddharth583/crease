@@ -1,4 +1,4 @@
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Icon } from './Icon.tsx';
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { SquadPlayer } from '../engine/squad.ts';
@@ -20,13 +20,13 @@ export function RoleIcon({ role: r, size = 26 }: { role: Role; size?: number }) 
   return (
     <View style={[styles.role, { width: size, height: size, borderRadius: size / 2, backgroundColor: bg }]} accessibilityLabel={ROLE_NAME[r]}>
       {r === 'bat' ? (
-        <MaterialCommunityIcons name="cricket" size={s} color={tint} />
+        <Icon name="cricket" size={s} color={tint} />
       ) : r === 'bowl' ? (
-        <Ionicons name="tennisball" size={s} color={tint} />
+        <Icon name="tennisball" size={s} color={tint} />
       ) : r === 'wk' ? (
-        <MaterialCommunityIcons name="hand-back-right" size={s} color={tint} />
+        <Icon name="hand-back-right" size={s} color={tint} />
       ) : (
-        <Ionicons name="flash" size={s} color={tint} />
+        <Icon name="flash" size={s} color={tint} />
       )}
     </View>
   );
@@ -51,10 +51,10 @@ export function FormChips({ results, size = 24, accent, onAccent, delay = 0, onD
             style={[
               styles.chip,
               { width: size, height: size, borderRadius: size * 0.3 },
-              r === 'W' ? { backgroundColor: accent ?? colors.accent } : r === 'L' ? { backgroundColor: colors.dangerDim, borderColor: colors.danger } : { backgroundColor: onDark ? hero.ink(0.14) : ink(0.1) },
+              r === 'W' ? { backgroundColor: accent ?? colors.accent } : r === 'L' ? { backgroundColor: colors.dangerDim, borderColor: onDark ? hero.danger : colors.danger } : { backgroundColor: onDark ? hero.ink(0.14) : ink(0.1) },
             ]}
           >
-            <Text style={[styles.chipText, { fontSize: size * 0.46 }, r === 'W' ? { color: onAccent ?? colors.onAccent } : r === 'L' ? { color: colors.danger } : { color: onDark ? hero.muted : colors.muted }]}>{r}</Text>
+            <Text style={[styles.chipText, { fontSize: size * 0.46 }, r === 'W' ? { color: onAccent ?? colors.onAccent } : r === 'L' ? { color: onDark ? hero.danger : colors.danger } : { color: onDark ? hero.muted : colors.muted }]}>{r}</Text>
           </View>
         </PopIn>
       ))}
@@ -64,7 +64,7 @@ export function FormChips({ results, size = 24, accent, onAccent, delay = 0, onD
 
 const styles = StyleSheet.create({
   role: { alignItems: 'center', justifyContent: 'center' },
-  chips: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  chips: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   chip: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
-  chipText: { fontFamily: font.heavy, ...type.num },
+  chipText: { ...font.heavy, ...type.num },
 });

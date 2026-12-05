@@ -69,7 +69,7 @@ export function seasonAwards(matches: Match[]): Award[] {
     { id: 'striker', title: 'Fastest Hands', blurb: 'Best strike rate, 30+ balls', icon: 'flash', winners: rate(r.bestStrikeRate, 0) },
     { id: 'miser', title: 'The Miser', blurb: 'Best economy, 6+ overs', icon: 'shield-checkmark', winners: rate(r.bestEconomy, 2) },
     { id: 'hands', title: 'Safe Hands', blurb: 'Catches, run-outs and stumpings', icon: 'hand-left', winners: count(r.mostDismissals, 'dismissals') },
-    { id: 'mom', title: 'Man of the Match', blurb: 'Most match awards', icon: 'ribbon', winners: r.mostMoM.slice(0, 3).map((x) => ({ name: x.name, key: x.key, team: x.team, value: `${x.count}×`, sub: x.team })) },
+    { id: 'mom', title: 'Man of the Match', blurb: 'Most match awards', icon: 'ribbon', winners: r.mostMoM.slice(0, 3).map((x) => ({ name: x.name, key: x.key, team: x.team, value: `${x.count}×`, sub: x.count === 1 ? 'award' : 'awards' })) },
     { id: 'improved', title: 'Most Improved', blurb: `Last ${RECENT} matches against the ones before, ${MATCHES_FOR_IMPROVED}+ matches`, icon: 'rocket', winners: improved },
   ];
   return awards.filter((a) => a.winners.length > 0);

@@ -40,5 +40,5 @@ export function NameSuggestions({ value, taken = [], onPick }: { value: string; 
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
-  label: { color: colors.faint, fontSize: 12, fontFamily: font.semibold },
+  label: { color: colors.faint, fontSize: 12, ...font.semibold },
 });

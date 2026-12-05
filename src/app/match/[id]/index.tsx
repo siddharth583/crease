@@ -1,9 +1,8 @@
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Icon } from '../../../components/Icon.tsx';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import { Fragment, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 
 /** Keep the screen on while scoring. Best effort: some browsers refuse a wake lock, and that's fine. */
 function useScreenAwake() {
@@ -17,7 +16,7 @@ function useScreenAwake() {
     };
   }, []);
 }
-import { Platform, ScrollView, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { Animated, Platform, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BallEditSheet, fixBall } from '../../../components/BallEditSheet.tsx';
 import { useAccess, useClubSync } from '../../../store/sync.tsx';
@@ -29,14 +28,12 @@ import { ExportSheet } from '../../../components/ExportSheet.tsx';
 import { ShareCardSheet } from '../../../components/ShareCard.tsx';
 import { canChangeResult, outcomeChoices, ResultSheet, scoreResultIfEnded } from '../../../components/ResultSheet.tsx';
 import {
-  BallChip,
   Button,
   Card,
   Chip,
   FadeIn,
   IconButton,
   MomentFlash,
-  PitchStripes,
   PressableScale,
   Screen,
   SectionLabel,
@@ -71,18 +68,17 @@ import {
   type MatchState,
 } from '../../../engine/engine.ts';
 import { plural } from '../../../engine/text.ts';
-import { chaseChance, situationOf } from '../../../engine/winProb.ts';
-import { Confetti, GrowBar, PopIn, Pulse, Sheen, Ticker } from '../../../components/motion.tsx';
+import { GrowBar, Pulse } from '../../../components/motion.tsx';
 import { BallByBall, ChaseInsights, Partnerships, RunRace } from '../../../components/MatchCharts.tsx';
 import { Columns, Page, useLayout } from '../../../components/layout.tsx';
-import { Crease, NextBall, RecentOvers, RecentStrip, Scoreboard, ThisOver } from '../../../components/LiveScore.tsx';
-import { Banner, bounceInfo, Pad, UndoBar, type Armed } from '../../../components/LivePad.tsx';
+import { Crease, liveTint, NextBall, RecentOvers, RecentStrip, Scoreboard, ThisOver } from '../../../components/LiveScore.tsx';
+import { Flood, GlassButton, ScrollEdgeBar } from '../../../components/Glass.tsx';
+import { Banner, bounceInfo, Pad, SyncBadge, UndoBar, type Armed } from '../../../components/LivePad.tsx';
 import { BreakHero, MilestoneBurst, OverSummary, ResultView, WicketHit, type OverDone } from '../../../components/LiveMoments.tsx';
-import { isPlaceholder, playerOfTheMatch, seriesState } from '../../../engine/stats.ts';
 import type { BallEvent, Extra, InningsEvent, Match, WicketKind } from '../../../engine/types.ts';
 import { newId, useMatch, useMatches } from '../../../store/matches.tsx';
 import { useMatchFiles } from '../../../store/useMatchFiles.ts';
-import { colors, font, gradients, radius, space, type, ink, hero, edge, HERO_BG } from '../../../theme.ts';
+import { colors, font, space, type, ink, edge } from '../../../theme.ts';
 
 
 const rate = (runs: number, balls: number) => (balls ? ((runs * 6) / balls).toFixed(2) : '0.00');
@@ -131,8 +127,6 @@ function MatchMenu({
   onOvers,
   onTarget,
   onAddPlayer,
-  onDeadBall,
-  onSwap,
   onRetire,
   onPenalty,
   onEndInnings,
@@ -155,9 +149,6 @@ function MatchMenu({
   onOvers: (overs: number) => void;
   onTarget: (target: number | undefined) => void;
   onAddPlayer: (teamId: string, name: string) => void;
-  onDeadBall: () => void;
-  /** Swap who is on strike. */
-  onSwap: () => void;
   /** Retire one of the batters at the crease. */
   onRetire: (batter: string) => void;
   /** Penalty runs to the batting side. */
@@ -210,20 +201,13 @@ function MatchMenu({
       <ScrollView contentContainerStyle={{ gap: space.md, paddingBottom: space.md }}>
         {s.status === 'live' && (
           <>
-            <Text style={styles.sheetLabel}>Quick actions</Text>
-            <View style={styles.tiles}>
-              {s.nonStriker && <ActionTile icon="swap-vertical" label="Swap strike" sub="Batters crossed" onPress={onSwap} />}
-              <ActionTile icon="hand-left-outline" label="Dead ball" sub="Nothing counts" onPress={onDeadBall} />
-              <ActionTile icon="add-circle-outline" label="Penalty runs" sub="+5 to the batters" onPress={() => onPenalty(5)} />
-            </View>
+            <Button variant="ghost" icon="add-circle-outline" label="Penalty runs, +5" onPress={() => onPenalty(5)} />
             <Text style={styles.sheetLabel}>Retire a batter</Text>
-            <View style={styles.wrap}>
-              {[s.striker, s.nonStriker]
-                .filter((id): id is string => id !== null)
-                .map((id) => (
-                  <Chip key={id} icon="walk" label={`Retire ${playerName(match, id)}`} onPress={() => onRetire(id)} />
-                ))}
-            </View>
+            {[s.striker, s.nonStriker]
+              .filter((id): id is string => id !== null)
+              .map((id) => (
+                <Button key={id} variant="ghost" icon="walk" label={`Retire ${playerName(match, id)}`} onPress={() => onRetire(id)} />
+              ))}
           </>
         )}
         {midOver && (
@@ -265,7 +249,7 @@ function MatchMenu({
           </Text>
         )}
         {overs !== match.rules.overs && firstInningsRuns === null && (
-          <Text style={styles.editNote}>DLS will set a fair target for the chase once this innings ends.</Text>
+          <Text style={styles.editNote}>DLS sets the target after this innings.</Text>
         )}
         {firstInningsRuns !== null && now && (
           <Card style={{ gap: space.sm }}>
@@ -292,9 +276,9 @@ function MatchMenu({
 
         <Text style={styles.sheetLabel}>Switch sides</Text>
         <Card style={{ gap: space.sm }}>
-          <Text style={styles.editNote}>Tap a player to move them to the other side. Anyone who has batted or bowled stays where they are.</Text>
+          <Text style={styles.editNote}>Tap to move a player across.</Text>
           {match.teams.map((t) => (
-            <View key={t.id} style={{ gap: 6 }}>
+            <View key={t.id} style={{ gap: 8 }}>
               <Text style={styles.switchTeam}>
                 {t.name} <Text style={{ color: colors.faint }}>· {t.players.length}</Text>
               </Text>
@@ -316,9 +300,9 @@ function MatchMenu({
           <>
             <Text style={styles.sheetLabel}>Fix an over</Text>
             <Card style={{ gap: space.sm }}>
-              <Text style={styles.editNote}>Scored something wrong earlier? Open the over, put it right, and everything after it follows.</Text>
+              <Text style={styles.editNote}>Fix any earlier over.</Text>
               {fixable.map(({ index: i, inn }) => (
-                <View key={i} style={{ gap: 6 }}>
+                <View key={i} style={{ gap: 8 }}>
                   <Text style={styles.switchTeam}>{i >= 2 ? `Super over · ${inn.battingTeam.name}` : inn.battingTeam.name}</Text>
                   <View style={styles.wrap}>
                     {inn.overs.map((o, n) =>
@@ -355,7 +339,7 @@ function MatchMenu({
         {canDelete && (
           <>
             <Text style={styles.sheetLabel}>Called off</Text>
-            <Text style={styles.editNote}>Rained off, or just a test? Delete the match. It won’t count in anyone’s numbers.</Text>
+            <Text style={styles.editNote}>Won’t count in anyone’s numbers.</Text>
             <Button variant="ghost" label="Delete this match" icon="trash-outline" onPress={onDelete} />
           </>
         )}
@@ -364,16 +348,7 @@ function MatchMenu({
   );
 }
 
-/** A square quick action in the More menu. */
-function ActionTile({ icon, label, sub, onPress }: { icon: IconName; label: string; sub: string; onPress: () => void }) {
-  return (
-    <PressableScale accessibilityLabel={label} scaleTo={0.95} wrapStyle={{ flex: 1, minWidth: 96 }} onPress={onPress} style={styles.tile}>
-      <Ionicons name={icon} size={22} color={colors.accentInk} />
-      <Text style={styles.tileLabel}>{label}</Text>
-      <Text style={styles.tileSub}>{sub}</Text>
-    </PressableScale>
-  );
-}
+/** A round glass button on the team-colour flood: white icon, 44 across. */
 
 /** Runs in each of the last `max` overs (more on a big screen). */
 function OverChart({ s, max = 12 }: { s: InningsState; max?: number }) {
@@ -384,7 +359,9 @@ function OverChart({ s, max = 12 }: { s: InningsState; max?: number }) {
   return (
     <Card style={styles.chartCard}>
       <View style={styles.chartHead}>
-        <Text style={styles.chartTitle}>RUNS PER OVER</Text>
+        <Text style={styles.chartTitle}>
+          Runs <Text style={styles.chartTitleSub}>per over</Text>
+        </Text>
         <View style={styles.legend}>
           <View style={[styles.legendDot, { backgroundColor: colors.danger }]} />
           <Text style={styles.legendText}>wicket</Text>
@@ -466,7 +443,7 @@ function MiniScorecard({ match, s, title, onOpen, flush }: { match: Match; s: In
             <Text style={styles.mcOvers}>  {oversText(s.legalBalls)} ov</Text>
           </Text>
         </View>
-        <MiniRow head name="BATTER" cells={['R', 'B', '4s', '6s', 'SR']} />
+        <MiniRow head name="Batter" cells={['R', 'B', '4s', '6s', 'SR']} />
         {s.batters.map((b) => {
           const notOut = !b.out && !b.retired;
           return (
@@ -495,7 +472,7 @@ function MiniScorecard({ match, s, title, onOpen, flush }: { match: Match; s: In
           </Text>
           <Text style={[styles.mcTd, styles.mcLast, styles.mcStrong]}>{extras}</Text>
         </View>
-        <MiniRow head name="BOWLER" cells={['O', 'M', 'R', 'W', 'ECON']} />
+        <MiniRow head name="Bowler" cells={['O', 'M', 'R', 'W', 'Econ']} />
         {s.bowlers.map((b) => (
           <MiniRow
             key={b.id}
@@ -583,7 +560,7 @@ function PlayerPicker({
                   <Text style={styles.pickName}>{playerName(match, id)}</Text>
                   {extra && <Text style={styles.pickNote}>{extra}</Text>}
                 </View>
-                <Ionicons name={off ? 'lock-closed' : 'arrow-forward'} size={18} color={off ? colors.faint : colors.accent} />
+                <Icon name={off ? 'lock-closed' : 'arrow-forward'} size={18} color={off ? colors.faint : colors.accent} />
               </PressableScale>
             </FadeIn>
           );
@@ -591,10 +568,9 @@ function PlayerPicker({
         {onSomeoneElse && (
           <FadeIn delay={ids.length * 35} style={cell}>
             <PressableScale scaleTo={0.97} onPress={onSomeoneElse} style={[styles.pickRow, styles.pickElse]} accessibilityLabel="Someone else: add a late arrival">
-              <Ionicons name="add" size={20} color={colors.accentInk} />
+              <Icon name="add" size={20} color={colors.accentInk} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.pickName}>Someone else</Text>
-                <Text style={styles.pickNote}>A late arrival, not on the list yet</Text>
               </View>
             </PressableScale>
           </FadeIn>
@@ -629,6 +605,39 @@ const RETIRE_HOW = [
   { value: 'hurt', label: 'Retired hurt' },
   { value: 'out', label: 'Retired out' },
 ] as const;
+
+/** One choice in the wicket sheet: a big, even tile, so the ways out read as a grid under the thumb, not a line of words. */
+function Pick({
+  label,
+  selected,
+  disabled,
+  onPress,
+  danger,
+  columns = 3,
+}: {
+  label: string;
+  selected: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+  danger?: boolean;
+  columns?: 2 | 3;
+}) {
+  return (
+    <PressableScale
+      accessibilityLabel={label}
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled}
+      scaleTo={0.94}
+      wrapStyle={{ width: columns === 3 ? '31.6%' : '48.6%' }}
+      onPress={onPress}
+      style={[styles.pick, selected && { backgroundColor: danger ? colors.danger : colors.text, borderColor: 'transparent' }]}
+    >
+      <Text numberOfLines={1} style={[styles.pickText, selected && { color: danger ? colors.onAccent : colors.bg, ...font.bold }]}>
+        {label}
+      </Text>
+    </PressableScale>
+  );
+}
 
 function WicketSheet({
   visible,
@@ -716,11 +725,11 @@ function WicketSheet({
   return (
     <Sheet visible={visible} onClose={onClose} title={kind === 'retired' ? 'Retire a batter' : 'Wicket'}>
       <ScrollView contentContainerStyle={{ gap: space.md, paddingBottom: space.md }}>
-        <View style={styles.wrap}>
+        <View style={styles.pickGrid3}>
           {KINDS.map((k) => (
-            <Chip
+            <Pick
               key={k.value}
-              tone="danger"
+              danger
               label={k.label}
               selected={kind === k.value}
               disabled={(s.freeHit && k.value !== 'runout' && k.value !== 'retired') || !fits(k.value)}
@@ -784,10 +793,11 @@ function WicketSheet({
         {needsFielder && (
           <>
             <Text style={styles.sheetLabel}>{kind === 'stumped' ? 'Keeper' : 'Fielder'} (optional)</Text>
-            <View style={styles.wrap}>
+            <View style={styles.pickGrid3}>
               {s.bowlingTeam.players.map((p) => (
-                <Chip
+                <Pick
                   key={p.id}
+                  columns={2}
                   label={p.id === s.bowler && kind === 'caught' ? `${p.name} (bowler)` : p.id === keeper ? `${p.name} †` : p.name}
                   selected={fielder === p.id}
                   onPress={() => setFielder(fielder === p.id ? undefined : p.id)}
@@ -797,14 +807,15 @@ function WicketSheet({
           </>
         )}
 
-        <Button
-          variant="danger"
-          icon={kind === 'retired' ? 'walk' : 'close-circle'}
-          label={kind === 'retired' ? `Retire ${playerName(match, outId)}${retireHow === 'out' ? ' out' : ' hurt'}` : `${playerName(match, outId)} is out`}
-          onPress={confirm}
-          style={{ marginTop: space.sm }}
-        />
       </ScrollView>
+      {/* Pinned under the choices, so it's always in reach whatever's open above it. */}
+      <Button
+        variant="danger"
+        icon={kind === 'retired' ? 'walk' : 'close-circle'}
+        label={kind === 'retired' ? `Retire ${playerName(match, outId)}${retireHow === 'out' ? ' out' : ' hurt'}` : `${playerName(match, outId)} is out`}
+        onPress={confirm}
+        style={{ marginTop: space.sm, marginBottom: space.sm }}
+      />
     </Sheet>
   );
 }
@@ -913,8 +924,7 @@ export default function LiveMatch() {
   const [menu, setMenu] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [lateFor, setLateFor] = useState<string | null>(null);
-  // Only for this visit: balls undone (newest last) for Redo, and the overs before each change of them for Undo.
-  const [redo, setRedo] = useState<{ at: number; event: InningsEvent }[]>([]);
+  // Only for this visit: the overs before each change of them, for Undo.
   const [oversBefore, setOversBefore] = useState<{ was: OversSnapshot; events: number }[]>([]);
   // At the top here: the bottom of this screen is the scoring pad.
   const toast = useToast('top');
@@ -933,11 +943,13 @@ export default function LiveMatch() {
   }, [clubUser?.email]);
   // Nobody wants the screen going dark between balls.
   useScreenAwake();
+  // How far the phone's page has scrolled: the glass bar comes in once the score has gone under the top.
+  const scrollY = useRef(new Animated.Value(0)).current;
 
   if (!match) {
     return (
       <Screen style={{ alignItems: 'center', justifyContent: 'center', gap: space.lg, padding: space.xl }}>
-        <Text style={{ color: colors.muted, fontFamily: font.medium }}>{ready ? 'Match not found' : 'Loading…'}</Text>
+        <Text style={{ color: colors.muted, ...font.medium }}>{ready ? 'Match not found' : 'Loading…'}</Text>
         {ready && <Button variant="ghost" label="Back to home" icon="home-outline" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />}
       </Screen>
     );
@@ -969,7 +981,6 @@ export default function LiveMatch() {
     if (m && prefs.celebrate) setTimeout(() => setMoment({ ...m, key: Date.now() }), flashAfter);
     const maiden = found.find((h) => h.kind === 'maiden');
     if (maiden) toast.show(`Maiden over · ${playerName(match, maiden.player)}`, 'info');
-    setRedo([]);
     // An over just finished: a summary card drops in after any flash.
     const after = matchState(next).innings[index];
     if (e.type === 'ball' && after.legalBalls > s.legalBalls && after.legalBalls % 6 === 0 && after.status !== 'done' && !matchState(next).result) {
@@ -1013,34 +1024,20 @@ export default function LiveMatch() {
     const prev = undo(match);
     toast.show(`Undid ${describeEvent(match, event, matchState(prev).innings[at].striker)}`, 'info');
     setOpeners([]);
-    setRedo([...redo, { at, event }]);
     commit(prev);
   };
-  const redoLast = () => {
-    const r = redo[redo.length - 1];
-    if (!r) return;
-    const next = addEvent(match, r.event);
-    // Something else was scored since (here or on another phone): the undone ball no longer fits.
-    if (index !== r.at || next === match) {
-      setRedo([]);
-      return;
-    }
-    tap('medium');
-    toast.show(`Redid ${describeEvent(match, r.event, s.striker)}`, 'info');
-    setRedo(redo.slice(0, -1));
-    commit(next);
-  };
   const undoAllowed = !lock && !access.loading && (state.result ? access.admin || (access.score && match.confirmed === false) : access.score);
-  const undoBar = undoAllowed && (
-    <UndoBar
-      canUndo={canUndo(match) || oversUndoable}
-      canRedo={redo.length > 0 && !state.result}
-      onUndo={undoLast}
-      onRedo={redoLast}
-      onMore={canScore && !state.result ? () => setMenu(true) : undefined}
-      label={oversUndoable ? 'Undo the change of overs' : 'Undo last ball'}
-    />
-  );
+  const undoBarAs = (variant: { onTint?: boolean } = {}) =>
+    undoAllowed && (
+      <UndoBar
+        {...variant}
+        canUndo={canUndo(match) || oversUndoable}
+        onUndo={undoLast}
+        onMore={canScore && !state.result ? () => setMenu(true) : undefined}
+        label={oversUndoable ? 'Undo the change of overs' : 'Undo last ball'}
+      />
+    );
+  const undoBar = undoBarAs();
 
   /** Ask first, on a sheet of its own: anything open closes so the question is never hidden behind it. */
   const confirm = (a: Ask) => {
@@ -1122,7 +1119,7 @@ export default function LiveMatch() {
   const twoUp = !side || layout.width - layout.gutter * 2 - panelWidth - space.lg >= 640;
 
   // Everyone sees the break: scorers above the openers, watchers above the line on who's scoring.
-  const breakCard = freshChase && s.status === 'openers' ? <BreakHero match={match} state={state} s={s} wide={layout.wide} /> : null;
+  const breakCard = freshChase && s.status === 'openers' ? <BreakHero match={match} state={state} s={s} wide={layout.wide} bare={!layout.wide} /> : null;
 
   const pickColumns = layout.wide && !side ? 2 : 1;
   let body = null;
@@ -1140,7 +1137,6 @@ export default function LiveMatch() {
           canChange: canChangeResult(match, access) && !lock,
           onConfirm: () => {
             saveMatch({ ...match, confirmed: true });
-            setRedo([]);
             setOversBefore([]);
             toast.show('Result confirmed', 'success');
           },
@@ -1183,7 +1179,7 @@ export default function LiveMatch() {
     body = (
       <PlayerPicker
         title="Next batter in"
-        subtitle={`${s.wickets} down · ${s.available.length} to come`}
+        subtitle={`${s.wickets} down`}
         columns={pickColumns}
         match={match}
         ids={s.available}
@@ -1212,8 +1208,8 @@ export default function LiveMatch() {
           s.legalBalls === 0
             ? `${s.bowlingTeam.name} with the new ball${limitText}`
             : limitOff
-              ? 'Everyone has bowled their overs, so anyone can bowl this one.'
-              : `Who’s bowling it?${limitText}`
+              ? 'All out of overs. Anyone can bowl.'
+              : s.bowlingTeam.name
         }
         columns={pickColumns}
         match={match}
@@ -1245,7 +1241,7 @@ export default function LiveMatch() {
         ) : lock ? (
           <Card style={styles.confirmCard}>
             <View style={styles.lockRow}>
-              <Ionicons name="lock-closed" size={18} color={colors.gold} />
+              <Icon name="lock-closed" size={18} color={colors.gold} />
               <Text style={[styles.watchTitle, { flex: 1 }]} numberOfLines={2}>
                 Being scored by {lock.name}
               </Text>
@@ -1266,7 +1262,7 @@ export default function LiveMatch() {
               {live && <Pulse color={colors.danger} size={8} />}
               <View style={{ flex: 1 }}>
                 <Text style={styles.watchTitle}>{live ? 'Watching live' : 'Waiting for the next ball'}</Text>
-                <Text style={styles.editNote}>{live ? 'This screen is read-only and updates by itself, ball by ball.' : 'The next ball will appear here as soon as it is scored.'}</Text>
+                <Text style={styles.editNote}>{live ? 'Live, ball by ball.' : 'The next ball will appear here as soon as it is scored.'}</Text>
               </View>
             </View>
             {access.why && <Text style={styles.editNote}>{access.why}</Text>}
@@ -1345,10 +1341,6 @@ export default function LiveMatch() {
           addLate(teamId, name);
           setMenu(false);
         }}
-        onSwap={() => {
-          push({ type: 'swap' });
-          setMenu(false);
-        }}
         onRetire={(id) => {
           setMenu(false);
           setRetiring(id);
@@ -1359,17 +1351,11 @@ export default function LiveMatch() {
           toast.show(`${runs} penalty runs`, 'info');
           setMenu(false);
         }}
-        onDeadBall={() => {
-          push({ type: 'deadBall' });
-          toast.show('Dead ball. Nothing counts.', 'info');
-          setMenu(false);
-        }}
         chase={index === 1 && !superOver}
         onEndInnings={(outcome) => {
           setMenu(false);
           if (index === 1 && !superOver) {
             // The chase: the call goes in with the end, so the result reads right from the start.
-            setRedo([]);
             commit({ ...addEvent(match, { type: 'endInnings' }), outcome });
             return;
           }
@@ -1379,8 +1365,8 @@ export default function LiveMatch() {
           confirm({
             title: 'Delete this match?',
             body: clubUser
-              ? 'It’s deleted for everyone in the club, on every phone, and won’t count in anyone’s numbers. This can’t be undone.'
-              : 'It goes from this phone and won’t count in anyone’s numbers. This can’t be undone.',
+              ? 'Gone for everyone. Can’t be undone.'
+              : 'Gone from this phone. Can’t be undone.',
             label: clubUser ? 'Delete it for everyone' : 'Delete this match',
             icon: 'trash-outline',
             danger: true,
@@ -1509,19 +1495,62 @@ export default function LiveMatch() {
   const earlier = live ? <RecentStrip s={s} onOpen={canScore ? (o) => setFixingOver({ innings: index, over: o }) : undefined} /> : null;
   const banners = (
     <>
-      {s.freeHit && <Banner tone="volt" title={'FREE HIT'} body={'Only a run out counts on this ball'} />}
-      {s.bowler && s.streaks[s.bowler] === 2 && <Banner tone="red" title={'HAT-TRICK BALL'} body={`${playerName(match, s.bowler)} has two in a row`} />}
+      {s.freeHit && <Banner tone="volt" title="Free hit" body="Only a run out counts on this ball" />}
+      {s.bowler && s.streaks[s.bowler] === 2 && <Banner tone="red" title="Hat-trick ball" body={`${playerName(match, s.bowler)} has two in a row`} />}
     </>
   );
   const scoring = live && canScore;
 
   // ─── A phone: one column, the pad along the foot ───
   if (!layout.wide) {
-    return (
-      <Screen>
-        <View style={styles.header}>
-          <IconButton icon="chevron-back" label="Back" onPress={back} />
-          {/* Both names in full, one above the other, so neither is cut short. */}
+    // While there's a scoreboard, the screen wears the batting side's colours: the score sits straight on the flood,
+    // with glass buttons over it. Between innings and at the result, the page is plain.
+    // The break floods too: the chase's target sits straight on the colours.
+    const flooded = scoreboard !== null || breakCard !== null;
+    // The scorer gets the compact board and the pair side by side, so the batters, the bowler and the pad all fit on
+    // one screen without scrolling. Watching, there's room for the full board.
+    const compact = canScore;
+    const phoneScoreboard = scoreboard !== null ? <Scoreboard match={match} s={s} index={index} bare compact={compact} /> : null;
+    const phoneCrease =
+      crease && compact ? (
+        <Crease
+          match={match}
+          s={s}
+          compact
+          onSwap={() => push({ type: 'swap' })}
+          onRetire={(id) => {
+            setRetiring(id);
+            setWicketFor({ mode: null });
+          }}
+        />
+      ) : (
+        crease
+      );
+    // Who's next (a batter, the over's bowler) is asked straight under the score, not below the fold.
+    const pickingNext = s.status === 'batter' || s.status === 'bowler';
+    const glassActions = (
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        <GlassButton icon="share-outline" label="Share score" onPress={() => void shareScore()} />
+        <GlassButton icon="stats-chart" label="Scorecard" onPress={openScorecard} />
+        {!state.result && canScore && <GlassButton icon="ellipsis-horizontal" label="Match options" onPress={() => setMenu(true)} />}
+      </View>
+    );
+    const header = (
+      <View style={styles.header}>
+        {flooded ? <GlassButton icon="chevron-back" label="Back" onPress={back} /> : <IconButton icon="chevron-back" label="Back" onPress={back} />}
+        {flooded ? (
+          // On the flood the board names the side batting; up here, just which innings it is, live.
+          <View style={[styles.headerTitle, styles.headerLive]}>
+            {!breakCard && (
+              <View style={styles.livePill}>
+                <Pulse color="#FFFFFF" size={6} />
+                <Text style={styles.liveText}>{superOver ? 'Super over' : index === 0 ? '1st innings' : '2nd innings'}</Text>
+              </View>
+            )}
+            <SyncBadge onTint iconOnly />
+          </View>
+        ) : (
+          /* Both names in full, one above the other, so neither is cut short. */
           <View style={styles.headerTitle}>
             <Text numberOfLines={1} style={styles.headerTeam}>
               {match.teams[0].name}
@@ -1531,31 +1560,76 @@ export default function LiveMatch() {
               {match.teams[1].name}
             </Text>
           </View>
-          {actions}
-        </View>
-
-        <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md, paddingBottom: space.xl }}>
-          {/* While scoring, Undo sits above the pad; between balls' screens (openers, bowler, result) it's up here. */}
-          {!live && undoBar}
-          {scoreboard}
-          {crease}
-          {/* Scoring: the over sits right above the pad, under the thumb. Watching: it's here. */}
-          {!scoring && thisOver}
-          {earlier}
-          {body}
-          {!state.result && s.status !== 'openers' && <OverChart s={s} />}
-          {!canScore && !state.result && state.innings[1]?.legalBalls > 0 && index >= 1 && <ChaseInsights match={match} state={state} />}
-          {!canScore && !state.result && s.log.length > 0 && <BallByBall match={match} s={s} />}
-        </ScrollView>
+        )}
+        {flooded ? glassActions : actions}
+      </View>
+    );
+    const content = (
+      <>
+        {/* While scoring, Undo sits above the pad; between balls' screens (openers, bowler, result) it's up here. */}
+        {!live && undoBarAs({ onTint: flooded })}
+        {phoneScoreboard}
+        {pickingNext && body}
+        {phoneCrease}
+        {/* Scoring: the over sits right above the pad, under the thumb. Watching: it's here. */}
+        {!scoring && thisOver}
+        {earlier}
+        {!pickingNext && body}
+        {!state.result && s.status !== 'openers' && <OverChart s={s} />}
+        {!canScore && !state.result && state.innings[1]?.legalBalls > 0 && index >= 1 && <ChaseInsights match={match} state={state} />}
+        {!canScore && !state.result && s.log.length > 0 && <BallByBall match={match} s={s} />}
+      </>
+    );
+    return (
+      <Screen style={flooded ? { paddingTop: 0 } : undefined}>
+        {flooded ? (
+          <>
+            {/* The flood and its glass buttons scroll away with the score; then a glass bar settles over the top. */}
+            <Animated.ScrollView
+              contentContainerStyle={{ paddingTop: insets.top, paddingBottom: space.xl }}
+              scrollEventThrottle={16}
+              onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: Platform.OS !== 'web' })}
+            >
+              <Flood motif="kolam" tint={liveTint(s.battingTeam.name, s.bowlingTeam.name)} height={insets.top + 520} />
+              {header}
+              <View style={{ paddingHorizontal: space.lg, paddingTop: space.xs, gap: space.md }}>{content}</View>
+            </Animated.ScrollView>
+            <ScrollEdgeBar
+              y={scrollY}
+              from={150}
+              title={breakCard && s.target !== null ? `${s.battingTeam.name} need ${s.target}` : `${s.battingTeam.name} ${s.runs}/${s.wickets}`}
+              left={<IconButton icon="chevron-back" label="Back" onPress={back} />}
+              right={
+                !state.result && canScore ? (
+                  <IconButton icon="ellipsis-horizontal" label="Match options" onPress={() => setMenu(true)} />
+                ) : (
+                  <IconButton icon="stats-chart" label="Scorecard" onPress={openScorecard} />
+                )
+              }
+            />
+          </>
+        ) : (
+          <>
+            {header}
+            <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md, paddingBottom: space.xl }}>{content}</ScrollView>
+          </>
+        )}
 
         {scoring && (
-          <View style={[styles.padWrap, { paddingBottom: insets.bottom + space.sm }]}>
+          <View style={[styles.padWrap, { paddingBottom: insets.bottom + space.md }]}>
             {banners}
-            <View style={styles.dockOver}>
-              <ThisOver s={s} match={match} docked onEdit={setEditing} />
-            </View>
-            {undoBar}
-            <Pad onBall={push} onWicket={setWicketFor} bounce={bounceInfo(match, s)} extraRun={match.rules.extraRun} />
+            <Pad
+              onBall={push}
+              onWicket={setWicketFor}
+              bounce={bounceInfo(match, s)}
+              extraRun={match.rules.extraRun}
+              header={<ThisOver s={s} match={match} docked onEdit={setEditing} />}
+              undoKey={{
+                label: oversUndoable ? 'Undo the change of overs' : 'Undo last ball',
+                disabled: !undoAllowed || !(canUndo(match) || oversUndoable),
+                onPress: undoLast,
+              }}
+            />
           </View>
         )}
         {overlays}
@@ -1772,353 +1846,113 @@ export default function LiveMatch() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm },
-  watchTitle: { color: colors.text, fontSize: 16, fontFamily: font.bold },
-  quiet: { color: colors.faint, fontSize: 13, fontFamily: font.medium, textAlign: 'center', marginTop: space.md },
-  confirmCard: { gap: space.sm, borderColor: colors.borderHi },
+  headerLive: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  livePill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingHorizontal: 12, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.22)' },
+  liveText: { color: '#FFFFFF', fontSize: 13, ...font.bold },
+  watchTitle: { color: colors.text, fontSize: 17, ...font.semibold },
+  quiet: { color: colors.faint, fontSize: 13, ...font.regular, textAlign: 'center', marginTop: space.md },
+  confirmCard: { gap: space.sm },
   lockRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  headerTitle: { flex: 1, minWidth: 0, paddingHorizontal: space.sm },
-  headerTeam: { color: colors.text, fontSize: 16, lineHeight: 20, fontFamily: font.poster },
-  headerVs: { color: colors.accentInk, fontFamily: font.semibold, fontSize: 13 },
-  wideTeams: { color: colors.text, fontSize: 24, lineHeight: 30, fontFamily: font.posterBlack, letterSpacing: -0.6 },
-  wideVs: { color: colors.accentInk, fontFamily: font.semibold, fontSize: 15, letterSpacing: 0 },
-  wideSub: { color: colors.muted, fontSize: 13, fontFamily: font.medium, marginTop: 1 },
+  headerTitle: { flex: 1, minWidth: 0, paddingHorizontal: space.xs },
+  headerTeam: { color: colors.text, fontSize: 16, lineHeight: 20, ...font.heavy, letterSpacing: -0.2 },
+  headerVs: { color: colors.faint, ...font.medium, fontSize: 13, letterSpacing: 0 },
+  wideTeams: { color: colors.text, fontSize: 24, lineHeight: 30, ...font.heavy, letterSpacing: -0.6 },
+  wideVs: { color: colors.faint, ...font.medium, fontSize: 15, letterSpacing: 0 },
+  wideSub: { color: colors.muted, fontSize: 13, ...font.regular, marginTop: 1 },
 
   // The split on a tablet on its side or a laptop: the match on the left, the scoring panel on the right.
   split: { flex: 1, flexDirection: 'row', gap: space.lg, minHeight: 0 },
-  panel: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.xl + 4,
-    borderWidth: 1,
-    borderColor: colors.borderHi,
-    overflow: 'hidden',
-    ...edge,
-  },
+  panel: { backgroundColor: colors.surface, borderRadius: 28, overflow: 'hidden', ...edge },
   panelBody: { flexGrow: 1, padding: space.lg, gap: space.md },
-  keysHint: { color: colors.faint, fontSize: 11, fontFamily: font.semibold, textAlign: 'center' },
-  nextBall: { gap: 6 },
-  recentRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  recentNo: { width: 20, color: colors.faint, fontSize: 14, fontFamily: font.poster, ...type.num },
-  recentBalls: { flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1, gap: 4 },
-  recentMeta: { flex: 1, minWidth: 0, textAlign: 'right', color: colors.muted, fontSize: 12, fontFamily: font.semibold },
-  nextLabel: { ...type.label, fontSize: 10, color: colors.accentInk },
-  nextRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  nextText: { flex: 1, minWidth: 0, color: colors.text, fontSize: 16, fontFamily: font.bold },
-  nextTo: { color: colors.faint, fontFamily: font.medium, fontSize: 13 },
+  keysHint: { color: colors.faint, fontSize: 12, ...font.regular, textAlign: 'center' },
 
   // The short scorecard beside the scoring.
   mcTotal: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md },
-  mcTeam: { flex: 1, color: colors.text, fontSize: 16, fontFamily: font.poster },
-  mcRuns: { color: colors.text, fontSize: 22, fontFamily: font.posterBlack, ...type.num },
-  mcOvers: { color: colors.faint, fontSize: 13, fontFamily: font.medium },
-  mcRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, minHeight: 34, gap: 2, borderTopWidth: 1, borderTopColor: colors.border },
-  mcHead: { backgroundColor: colors.surfaceHi, minHeight: 28 },
-  mcTh: { ...type.label, fontSize: 10, color: colors.faint, width: 34, textAlign: 'right' },
+  mcTeam: { flex: 1, color: colors.text, fontSize: 17, ...font.semibold },
+  mcRuns: { color: colors.text, fontSize: 24, ...font.heavy, letterSpacing: -0.6, ...type.num },
+  mcOvers: { color: colors.faint, fontSize: 13, ...font.regular, letterSpacing: 0 },
+  mcRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, minHeight: 36, gap: 2, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  mcHead: { backgroundColor: colors.inset, minHeight: 30 },
+  mcTh: { fontSize: 12, ...font.semibold, color: colors.faint, width: 34, textAlign: 'right' },
   mcThName: { width: 'auto', textAlign: 'left' },
-  mcTd: { width: 34, textAlign: 'right', color: colors.muted, fontSize: 13, fontFamily: font.semibold, ...type.num },
+  mcTd: { width: 34, textAlign: 'right', color: colors.muted, fontSize: 13, ...font.medium, ...type.num },
   mcLast: { width: 46 },
-  mcStrong: { color: colors.text, fontFamily: font.heavy },
-  mcName: { color: colors.text, fontSize: 14, fontFamily: font.bold },
-  mcHow: { color: colors.faint, fontSize: 11, fontFamily: font.medium },
-  mcExtras: { paddingVertical: 6 },
-  mcEmpty: { color: colors.faint, fontSize: 13, fontFamily: font.medium, paddingHorizontal: space.lg, paddingVertical: space.md, borderTopWidth: 1, borderTopColor: colors.border },
-  mcLink: { color: colors.accentInk, fontSize: 13, fontFamily: font.bold },
+  mcStrong: { color: colors.text, ...font.heavy },
+  mcName: { color: colors.text, fontSize: 15, ...font.semibold },
+  mcHow: { color: colors.faint, fontSize: 12, ...font.regular },
+  mcExtras: { paddingVertical: 8 },
+  mcEmpty: { color: colors.faint, fontSize: 13, ...font.regular, paddingHorizontal: space.lg, paddingVertical: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  mcLink: { color: colors.accentInk, fontSize: 15, ...font.semibold },
   sides: { flexDirection: 'row', gap: space.xl },
   sideRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  sideName: { flex: 1, color: colors.text, fontSize: 14, fontFamily: font.semibold },
+  sideName: { flex: 1, color: colors.text, fontSize: 15, ...font.medium },
 
-  hero: { borderRadius: radius.xl, padding: space.xl, overflow: 'hidden' },
-  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  livePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(215,255,58,0.14)',
-    paddingHorizontal: 10,
-    height: 26,
-    borderRadius: radius.pill,
-  },
-  liveText: { ...type.label, fontSize: 10, color: hero.accent },
-  heroOvers: { color: hero.muted, fontSize: 16, fontFamily: font.poster, ...type.num },
-  heroTeam: { ...type.poster, color: hero.text, fontSize: 22, marginTop: space.lg },
-  heroScoreRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
-  scoreWrap: { flexDirection: 'row', alignItems: 'flex-end', flexShrink: 1 },
-  heroScore: { ...type.display, color: hero.text },
-  heroWickets: { fontFamily: font.poster, fontSize: 48, lineHeight: 72, color: hero.faint, marginLeft: 2, letterSpacing: -1 },
-  heroStats: { gap: space.sm, alignItems: 'flex-end', paddingBottom: 14 },
-  stat: { alignItems: 'flex-end' },
-  statLabel: { ...type.label, fontSize: 10, color: hero.faint },
-  statValue: { color: hero.text, fontSize: 24, fontFamily: font.posterBlack, lineHeight: 28, ...type.num },
-  progress: {
-    height: 6,
-    backgroundColor: hero.ink(0.1),
-    borderRadius: 3,
-    overflow: 'hidden',
-    marginTop: space.md,
-  },
-  progressFill: { height: '100%', backgroundColor: hero.accent, borderRadius: 3 },
-  notch: { position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: HERO_BG },
-  heroFoot: { color: hero.muted, fontSize: 13, fontFamily: font.semibold, marginTop: space.md },
-  chase: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: hero.accent,
-    borderRadius: radius.pill,
-    paddingHorizontal: space.lg,
-    paddingVertical: 8,
-    marginTop: space.md,
-  },
-  chaseText: { color: colors.onAccent, fontSize: 15, fontFamily: font.semibold },
-  chaseBig: { fontSize: 22, fontFamily: font.posterBlack },
-  chaseTarget: { color: colors.onAccent, fontSize: 13, fontFamily: font.semibold, opacity: 0.65 },
-
-  rowBorder: { borderTopWidth: 1, borderTopColor: colors.border },
-  batter: { flexDirection: 'row', alignItems: 'center', paddingVertical: space.md, paddingHorizontal: space.lg, gap: space.md },
-  batterName: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  // 30 tall and 7 of slop all round: a 44 target without crowding the name.
-  retire: { marginLeft: space.xs, paddingHorizontal: 10, height: 30, justifyContent: 'center', borderRadius: radius.sm, borderWidth: 1, borderColor: colors.borderHi },
-  retireText: { color: colors.muted, fontSize: 11, fontFamily: font.semibold },
-  name: { color: colors.muted, fontSize: 17, fontFamily: font.bold, flexShrink: 1 },
-  batterMeta: { color: colors.faint, fontSize: 12, fontFamily: font.semibold, marginTop: 2, ...type.num },
-  batterRuns: { color: colors.muted, fontSize: 40, lineHeight: 44, fontFamily: font.posterBlack, ...type.num },
-  batterBalls: { fontSize: 18, fontFamily: font.poster, color: colors.faint },
-  bowlerRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md },
-  bowlerIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.dangerDim,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bowlerBadge: {
-    position: 'absolute',
-    right: -3,
-    bottom: -3,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bowlerName: { color: colors.text, fontSize: 15, fontFamily: font.bold },
-  figures: { color: colors.text, fontSize: 24, fontFamily: font.posterBlack, ...type.num },
-
-  scorebug: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: space.md,
-    ...edge,
-  },
-  scorebugLabel: { borderRightWidth: 1, borderRightColor: colors.border, paddingRight: space.md },
-  scorebugStacked: { flexDirection: 'column', alignItems: 'stretch', gap: space.sm },
-  scorebugLabelStacked: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', borderRightWidth: 0, paddingRight: 0 },
-  scorebugTitle: { color: colors.text, fontSize: 16, fontFamily: font.poster },
-  scorebugRuns: { color: colors.faint, fontSize: 11, fontFamily: font.bold, textTransform: 'uppercase' },
-  // Six balls just fit beside the label on a 375 phone, so a full over isn't cut at the edge.
-  overBalls: { gap: 4, alignItems: 'center' },
-
-  chartCard: { paddingBottom: space.md },
+  chartCard: { paddingBottom: space.md, borderRadius: 24 },
   chartHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: space.md },
-  chartTitle: { ...type.label, color: colors.muted },
+  chartTitle: { color: colors.text, fontSize: 17, ...font.semibold },
+  chartTitleSub: { color: colors.faint, ...font.regular },
   legend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  legendDot: { width: 6, height: 6, borderRadius: 3 },
-  legendText: { color: colors.faint, fontSize: 11, fontFamily: font.semibold },
-  chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 118 },
+  legendDot: { width: 7, height: 7, borderRadius: 4 },
+  legendText: { color: colors.faint, fontSize: 13, ...font.regular },
+  chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, height: 118 },
   barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
-  barValue: { color: colors.muted, fontSize: 13, fontFamily: font.poster, marginBottom: 3, ...type.num },
-  barTrack: { height: 70, width: '100%', maxWidth: 20, justifyContent: 'flex-end' },
-  bar: { width: '100%', borderRadius: 6, backgroundColor: ink(0.18) },
+  barValue: { color: colors.muted, fontSize: 13, ...font.bold, marginBottom: 4, ...type.num },
+  barTrack: { height: 70, width: '100%', maxWidth: 22, justifyContent: 'flex-end' },
+  bar: { width: '100%', borderRadius: 7, backgroundColor: ink(0.16) },
   barCurrent: { borderWidth: 1.5, borderColor: colors.accent, backgroundColor: colors.accentDim },
-  barWickets: { flexDirection: 'row', gap: 2, height: 8, marginTop: 3 },
+  barWickets: { flexDirection: 'row', gap: 2, height: 8, marginTop: 4 },
   wicketDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.danger },
-  barLabel: { color: colors.faint, fontSize: 10, fontFamily: font.bold, ...type.num },
+  barLabel: { color: colors.faint, fontSize: 12, ...font.medium, ...type.num },
 
-  pickerTitle: { ...type.title, fontSize: 32, lineHeight: 36, color: colors.text, marginTop: space.md },
-  pickerSub: { color: colors.muted, fontSize: 14, fontFamily: font.medium, marginTop: 2 },
+  // Picking a player: a big two-tone question, then calm rows to tap.
+  pickerTitle: { ...font.heavy, fontSize: 34, lineHeight: 39, letterSpacing: -0.9, color: colors.text, marginTop: space.md },
+  pickerSub: { ...font.heavy, fontSize: 20, lineHeight: 25, letterSpacing: -0.4, color: colors.faint, marginTop: 2 },
   pickRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
     paddingHorizontal: space.lg,
-    height: 62,
+    minHeight: 64,
+    paddingVertical: space.sm,
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...edge,
+    borderRadius: 20,
   },
-  pickNum: { color: colors.faint, fontSize: 18, fontFamily: font.poster, width: 28, ...type.num },
-  pickName: { color: colors.text, fontSize: 16, fontFamily: font.bold },
-  pickNote: { color: colors.muted, fontSize: 12, fontFamily: font.medium, marginTop: 1 },
+  pickNum: { color: colors.faint, fontSize: 15, ...font.semibold, width: 24, ...type.num },
+  pickName: { color: colors.text, fontSize: 17, ...font.semibold },
+  pickNote: { color: colors.muted, fontSize: 13, ...font.regular, marginTop: 1 },
   pickGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   pickCell: { flexBasis: '48%', flexGrow: 1 },
-  pickElse: { borderStyle: 'dashed', borderColor: colors.borderHi, backgroundColor: 'transparent' },
+  pickElse: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.borderHi, backgroundColor: 'transparent' },
   openersPicked: { flexDirection: 'row', marginTop: space.sm },
 
+  // The pad's tray along the foot, under the thumb.
   padWrap: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xl + 4,
-    borderTopRightRadius: radius.xl + 4,
-    borderTopWidth: 1,
-    borderColor: colors.borderHi,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
     paddingHorizontal: space.md,
     paddingTop: space.md,
-    ...edge,
+    boxShadow: '0px -8px 30px rgba(0,0,0,0.14)',
   },
   padWrapWide: { alignItems: 'center', paddingHorizontal: space.lg },
   padInner: { width: '100%', maxWidth: 680 },
-  pad: { gap: space.sm },
-  undoBar: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.sm },
-  undoPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 40,
-    paddingHorizontal: space.md,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.borderHi,
-    backgroundColor: colors.surfaceHi,
-  },
-  undoText: { color: colors.text, fontSize: 14, fontFamily: font.semibold },
-  syncBadge: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  syncText: { color: colors.muted, fontSize: 12, fontFamily: font.semibold },
-  extrasRow: { flexDirection: 'row', gap: 6 },
-  extraKey: {
-    height: 44,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceHi,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...edge,
-  },
-  extraKeyOn: { backgroundColor: colors.violet, borderColor: colors.violet },
-  extraText: { color: colors.muted, fontSize: 13, fontFamily: font.semibold },
-  modeHint: { ...type.label, fontSize: 10, color: colors.faint, textAlign: 'center', marginVertical: 2 },
-  grid: { flexDirection: 'row', gap: space.sm },
-  key: {
-    height: 64,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surfaceHi,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...edge,
-  },
-  keyFour: { backgroundColor: colors.cyanDim, borderColor: 'transparent' },
-  keySix: { backgroundColor: colors.accent, borderColor: colors.accent },
-  keyMode: { backgroundColor: colors.violetDim, borderColor: colors.violet },
-  keyOut: { backgroundColor: colors.danger, borderColor: colors.danger },
-  keyText: { color: colors.text, fontSize: 30, lineHeight: 34, fontFamily: font.posterBlack, ...type.num },
-  keyTextBig: { fontSize: 36, lineHeight: 40 },
-  // A key's keyboard key, small in its top corner.
-  kbd: { position: 'absolute', top: 6, right: 9, fontSize: 10, fontFamily: font.bold, color: colors.faint, opacity: 0.6 },
-  keySub: { fontSize: 9, fontFamily: font.semibold, letterSpacing: 1, marginTop: -1, opacity: 0.75 },
 
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  tile: { backgroundColor: colors.surfaceHi, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.md, gap: 3, minHeight: 88 },
-  tileLabel: { color: colors.text, fontSize: 14, fontFamily: font.bold, marginTop: 4 },
-  tileSub: { color: colors.faint, fontSize: 11.5, fontFamily: font.medium },
-  dockOver: { paddingBottom: 8, marginBottom: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
-  editNow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  editNowText: { color: colors.text, fontSize: 16, fontFamily: font.bold },
-  dlsStrong: { color: colors.accentInk, fontFamily: font.heavy },
-  dlsNow: { color: colors.text, fontSize: 16, fontFamily: font.bold },
-  editNote: { color: colors.muted, fontSize: 13, fontFamily: font.regular, lineHeight: 19 },
-  editRuns: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  pickGrid3: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: space.sm },
+  pick: { height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.sm, backgroundColor: colors.inset, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderHi },
+  pickText: { color: colors.text, fontSize: 15, ...font.semibold },
+  dlsStrong: { color: colors.accentInk, ...font.heavy },
+  dlsNow: { color: colors.text, fontSize: 17, ...font.semibold },
+  editNote: { color: colors.muted, fontSize: 13, ...font.regular, lineHeight: 19 },
   input: {
     color: colors.text,
-    fontSize: 15,
-    fontFamily: font.medium,
-    backgroundColor: colors.bg,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
+    fontSize: 17,
+    ...font.regular,
+    backgroundColor: colors.inset,
+    borderRadius: 12,
     paddingHorizontal: space.md,
-    height: 44,
+    height: 46,
   },
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    backgroundColor: colors.accent,
-    borderRadius: radius.pill,
-    paddingHorizontal: space.lg,
-    paddingVertical: 8,
-    marginBottom: space.sm,
-  },
-  bannerTitle: { fontFamily: font.posterBlack, fontSize: 17, color: colors.onAccent },
-  bannerBody: { flex: 1, fontFamily: font.semibold, fontSize: 12, color: colors.onAccent },
-  sheetLabel: { ...type.label, color: colors.muted, marginTop: space.xs },
-  switchTeam: { fontFamily: font.bold, fontSize: 14, color: colors.text },
-
-  result: {
-    backgroundColor: colors.accent,
-    borderRadius: radius.xl,
-    padding: space.xl,
-    paddingTop: space.xxl,
-    overflow: 'hidden',
-    alignItems: 'flex-start',
-  },
-  resultEyebrow: { ...type.label, color: colors.onAccent, opacity: 0.6, marginTop: space.md },
-  resultWinner: { fontFamily: font.posterBlack, fontSize: 40, lineHeight: 46, color: colors.onAccent, letterSpacing: -1.6 },
-  resultMargin: { fontFamily: font.poster, fontSize: 20, color: colors.onAccent, letterSpacing: -0.3, opacity: 0.75 },
-  resultScores: { alignSelf: 'stretch', marginTop: space.xl, borderTopWidth: 1, borderTopColor: 'rgba(10,13,6,0.18)', paddingTop: space.md, gap: 6 },
-  resultScore: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  resultTeam: { color: colors.onAccent, fontFamily: font.bold, fontSize: 15, flex: 1 },
-  resultRuns: { color: colors.onAccent, fontFamily: font.posterBlack, fontSize: 24, ...type.num },
-  resultOvers: { fontFamily: font.medium, fontSize: 13, opacity: 0.55 },
-  potm: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    backgroundColor: HERO_BG,
-    borderRadius: radius.lg,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    marginTop: space.lg,
-  },
-  seriesLine: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderColor: 'rgba(10,13,6,0.25)',
-    borderRadius: radius.pill,
-    paddingHorizontal: space.md,
-    paddingVertical: 8,
-    marginTop: space.sm,
-  },
-  seriesLineText: { fontFamily: font.poster, fontSize: 16, color: colors.onAccent },
-  potmLabel: { ...type.label, fontSize: 9, color: hero.accent },
-  potmName: { fontFamily: font.poster, fontSize: 20, color: hero.text, letterSpacing: -0.3 },
-  potmLine: { fontFamily: font.semibold, fontSize: 14, color: hero.muted, ...type.num },
-  exportHint: { color: colors.faint, fontSize: 12, fontFamily: font.regular, textAlign: 'center', marginTop: -4 },
-
-  breakCard: {
-    backgroundColor: HERO_BG,
-    borderRadius: radius.xl,
-    padding: space.xl,
-    overflow: 'hidden',
-  },
-  breakCardWide: { paddingVertical: space.xxl, justifyContent: 'center' },
-  breakEyebrow: { ...type.label, color: hero.accent },
-  breakTarget: { fontFamily: font.posterBlack, fontSize: 104, lineHeight: 114, color: hero.text, letterSpacing: -5, ...type.num },
-  breakTitle: { ...type.poster, fontSize: 22, color: hero.text },
-  breakSub: { color: hero.muted, fontSize: 13, fontFamily: font.medium, marginTop: space.sm },
+  sheetLabel: { color: colors.text, fontSize: 17, ...font.semibold, marginTop: space.sm },
+  switchTeam: { ...font.semibold, fontSize: 15, color: colors.text },
 });

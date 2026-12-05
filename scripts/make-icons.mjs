@@ -19,7 +19,7 @@ const files = {
   // Android draws its own shape round these: the mark inside the safe zone, the pitch behind, one colour for themes.
   'assets/android-icon-foreground.png': [markAloneSvg(1024, 0.62), 1024],
   'assets/android-icon-background.png': [pitch, 1024],
-  'assets/android-icon-monochrome.png': [markAloneSvg(1024, 0.62, { color: '#ffffff', cutSeam: true }), 1024],
+  'assets/android-icon-monochrome.png': [markAloneSvg(1024, 0.62, { flat: true }), 1024],
   'assets/splash-icon.png': [markAloneSvg(1024, 0.9), 1024],
   // The two sides' badges, to share or print.
   'assets/teams/copan-strikers.png': [teamLogoSvg('Copan Strikers', 1024), 1024],

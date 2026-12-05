@@ -9,11 +9,12 @@ const PATH: Record<Page, string> = { players: '/players', records: '/records', a
  * season's caps and trophies). Put it at the top of each of the three so they read as one place with three views,
  * wherever you arrive from.
  */
-export function StatsNav() {
+export function StatsNav({ onTint }: { onTint?: boolean }) {
   const path = usePathname();
   const value: Page = path.startsWith('/records') ? 'records' : path.startsWith('/awards') ? 'awards' : 'players';
   return (
     <Segmented<Page>
+      onTint={onTint}
       value={value}
       onChange={(p) => p !== value && router.replace(PATH[p] as never)}
       options={[

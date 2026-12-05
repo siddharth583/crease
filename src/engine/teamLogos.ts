@@ -1,32 +1,49 @@
-// The club's two sides have a badge of their own: Thunder (Copan Strikers), a bolt on an electric-blue shield, and Royal
-// (Copan Royals), a crown on a royal-purple one. Any other side gets the initials badge from its name instead.
+// The club's two sides each wear a sports mark: one bold idea, a dark keyline round it so it reads on light and dark,
+// and down to a tab-bar size. No lettering: the app names the side beside its badge. The sources and concept sheets
+// are in design/logos.
+// - Strikers, "Split ball": a lightning bolt strikes straight through the ball and out either side. Lightning blue,
+//   the bolt ice white.
+// - Royals, "Crown mane": a lion face on, its mane rising into a three-point crown with a gold jewel on each point.
+//   Royal purple, the face in gold.
+// The two differ in every way that shows at a glance: round against angular, bright blue against deep purple.
+// Any other side gets the initials badge from its name instead.
 
-const SHIELD = 'M50 4 L90 17 V49 C90 75 71 91 50 97 C29 91 10 75 10 49 V17 Z';
-const INNER = 'M50 11 L83 22 V49 C83 70 68 84 50 90 C32 84 17 70 17 49 V22 Z';
+const NAVY = '#061A33';
+const PLUM = '#1E0B33';
+
+const BALL = 'M128 30a98 98 0 1 1 0 196a98 98 0 1 1 0-196Z';
+/** The ball's two seams. */
+const SEAMS = 'M60 72 C84 100 86 156 60 184 L72 194 C102 160 100 98 72 62 Z M196 72 C172 100 170 156 196 184 L184 194 C154 160 156 98 184 62 Z';
+const BOLT = 'M150 0 L82 142 H140 L100 256 L190 110 H134 L194 0 Z';
+
+/** The lion's head: the mane rising into a crown. */
+const MANE = 'M16 122 L34 32 L84 82 L128 12 L172 82 L222 32 L240 122 L214 198 L128 250 L42 198 Z';
+/** An inner mane, a shade deeper, for depth. */
+const MANE_IN = 'M40 128 L52 72 L84 104 L128 44 L172 104 L204 72 L216 128 L196 188 L128 230 L60 188 Z';
+const FACE = 'M128 94 L194 112 L190 174 L128 224 L66 174 L62 112 Z';
+const EYES = 'M80 130 L114 138 L110 152 L84 146 Z M176 130 L142 138 L146 152 L172 146 Z';
+const NOSE = 'M104 166 H152 L128 192 Z';
 
 /** A side's own logo as an SVG, or null when it has none. `id` keeps gradients apart when several share a page. */
 export function teamLogoSvg(name: string, size: number, id = 'tl'): string | null {
   const key = name.trim().toLowerCase();
-  const open = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100">`;
+  const open = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="-8 -8 272 272">`;
   if (key === 'copan strikers')
-    return `${open}<defs>
-<linearGradient id="${id}b" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#58C8FF"/><stop offset="0.5" stop-color="#1D5FA8"/><stop offset="1" stop-color="#0A1F40"/></linearGradient>
-<linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#BDEBFF"/></linearGradient>
-<radialGradient id="${id}g" cx="0.5" cy="0.45" r="0.5"><stop offset="0" stop-color="#7FE0FF" stop-opacity="0.55"/><stop offset="1" stop-color="#7FE0FF" stop-opacity="0"/></radialGradient></defs>
-<path d="${SHIELD}" fill="url(#${id}b)"/><path d="${INNER}" fill="none" stroke="#A8E6FF" stroke-opacity="0.55" stroke-width="1.6"/>
-<circle cx="50" cy="48" r="34" fill="url(#${id}g)"/>
-<path d="M60 13 L28 56 H47 L39 88 L73 41 H54 L66 13 Z" fill="url(#${id}f)" stroke="#0A1F40" stroke-opacity="0.35" stroke-width="1.2" stroke-linejoin="round"/>
-<path d="M22 30 L30 34 M20 44 L27 45 M78 62 L70 60 M80 48 L73 49" stroke="#BDEBFF" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/></svg>`;
+    return `${open}<defs><linearGradient id="${id}b" x1="0.15" y1="0.05" x2="0.85" y2="0.95"><stop offset="0" stop-color="#5BC0FF"/><stop offset="0.55" stop-color="#1E8FF0"/><stop offset="1" stop-color="#0B5CC4"/></linearGradient></defs>
+<path d="${BALL} ${BOLT}" fill="${NAVY}" stroke="${NAVY}" stroke-width="14" stroke-linejoin="round"/>
+<path d="${BALL} ${SEAMS}" fill="url(#${id}b)" fill-rule="evenodd"/>
+<path d="M62 70 A82 82 0 0 1 128 42" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="9" stroke-linecap="round"/>
+<path d="${BOLT}" fill="#EAF6FF" stroke="${NAVY}" stroke-width="7" stroke-linejoin="round"/>
+<path d="M162 14 L104 132" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/></svg>`;
   if (key === 'copan royals')
-    return `${open}<defs>
-<linearGradient id="${id}b" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#8A4FD8"/><stop offset="0.5" stop-color="#43226F"/><stop offset="1" stop-color="#150A28"/></linearGradient>
-<linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE9A0"/><stop offset="0.6" stop-color="#FFC940"/><stop offset="1" stop-color="#D08A0A"/></linearGradient>
-<radialGradient id="${id}g" cx="0.5" cy="0.45" r="0.5"><stop offset="0" stop-color="#FFD56B" stop-opacity="0.4"/><stop offset="1" stop-color="#FFD56B" stop-opacity="0"/></radialGradient></defs>
-<path d="${SHIELD}" fill="url(#${id}b)"/><path d="${INNER}" fill="none" stroke="#FFD56B" stroke-opacity="0.7" stroke-width="1.6"/>
-<circle cx="50" cy="50" r="34" fill="url(#${id}g)"/>
-<path d="M26 69 L21 34 L38 50 L50 26 L62 50 L79 34 L74 69 Z" fill="url(#${id}f)" stroke="#150A28" stroke-opacity="0.35" stroke-width="1.2" stroke-linejoin="round"/>
-<rect x="26" y="68" width="48" height="10" rx="3.5" fill="url(#${id}f)" stroke="#150A28" stroke-opacity="0.35" stroke-width="1.2"/>
-<circle cx="21" cy="32" r="4" fill="#FFF6D6"/><circle cx="50" cy="24" r="4.4" fill="#FFF6D6"/><circle cx="79" cy="32" r="4" fill="#FFF6D6"/>
-<circle cx="38" cy="73.5" r="1.8" fill="#43226F"/><circle cx="50" cy="73.5" r="1.8" fill="#43226F"/><circle cx="62" cy="73.5" r="1.8" fill="#43226F"/></svg>`;
+    return `${open}<defs><linearGradient id="${id}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8A4FC4"/><stop offset="1" stop-color="#3F1A63"/></linearGradient><linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE08A"/><stop offset="1" stop-color="#E3A72F"/></linearGradient></defs>
+<path d="${MANE}" fill="${PLUM}" stroke="${PLUM}" stroke-width="14" stroke-linejoin="round"/>
+<path d="${MANE}" fill="url(#${id}m)"/>
+<path d="${MANE_IN}" fill="#3F1A63" opacity="0.55"/>
+<path d="${FACE}" fill="url(#${id}f)" stroke="${PLUM}" stroke-width="6" stroke-linejoin="round"/>
+<path d="${EYES} ${NOSE}" fill="${PLUM}"/>
+<path d="M128 192 V204 M128 204 L114 212 M128 204 L142 212" fill="none" stroke="${PLUM}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M34 32 h0.01 M222 32 h0.01" stroke="${PLUM}" stroke-width="32" stroke-linecap="round"/><path d="M34 32 h0.01 M222 32 h0.01" stroke="#F7C548" stroke-width="22" stroke-linecap="round"/>
+<circle cx="128" cy="12" r="13" fill="#F7C548" stroke="${PLUM}" stroke-width="5"/></svg>`;
   return null;
 }

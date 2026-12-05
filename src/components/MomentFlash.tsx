@@ -1,8 +1,8 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, Text, View } from 'react-native';
-import { colors, font } from '../theme.ts';
-import { OvalGround, SeamBall } from './cricket.tsx';
+import { font } from '../theme.ts';
+import { SeamBall } from './cricket.tsx';
 import { useReducedMotion } from './motion.tsx';
 import type { Moment } from './ui.tsx';
 
@@ -15,12 +15,12 @@ const native = Platform.OS !== 'web';
 
 type Look = { word: string; sub: string; bg: readonly [string, string, string]; ink: string; glow: string; hold: number; size: number };
 const LOOKS: Record<Moment['kind'], Look> = {
-  four: { word: 'FOUR', sub: 'to the rope', bg: ['#031C2A', '#06394F', '#0A5470'], ink: '#BFF1FF', glow: colors.cyan, hold: 650, size: 1 },
-  six: { word: 'SIX', sub: 'out of the ground', bg: ['#050D09', '#0E2A14', '#1E4A12'], ink: '#D7FF3A', glow: '#D7FF3A', hold: 800, size: 1.25 },
-  wicket: { word: 'OUT!', sub: 'wicket', bg: ['#1A0307', '#4A0A16', '#7A1226'], ink: '#FFFFFF', glow: colors.danger, hold: 750, size: 1 },
-  fifty: { word: 'FIFTY', sub: 'raise the bat', bg: ['#0B1A12', '#2A2410', '#5A4515'], ink: '#F6DFA6', glow: '#E3BE72', hold: 1300, size: 0.92 },
-  hundred: { word: 'CENTURY', sub: 'a hundred', bg: ['#0B1A12', '#3A2E0E', '#7A5A14'], ink: '#FFF1C9', glow: '#F6DFA6', hold: 1600, size: 0.72 },
-  hattrick: { word: 'HAT-TRICK', sub: 'three in three', bg: ['#1A0307', '#3A0A1A', '#6A1230'], ink: '#FFFFFF', glow: '#E3BE72', hold: 1600, size: 0.6 },
+  four: { word: 'FOUR', sub: 'to the rope', bg: ['#007AFF', '#007AFF', '#007AFF'], ink: '#FFFFFF', glow: '#64D2FF', hold: 650, size: 1 },
+  six: { word: 'SIX', sub: 'out of the ground', bg: ['#248A3D', '#248A3D', '#248A3D'], ink: '#FFFFFF', glow: '#30D158', hold: 800, size: 1.25 },
+  wicket: { word: 'OUT!', sub: 'wicket', bg: ['#D70015', '#D70015', '#D70015'], ink: '#FFFFFF', glow: '#FF453A', hold: 750, size: 1 },
+  fifty: { word: 'FIFTY', sub: 'raise the bat', bg: ['#FF9F0A', '#FF9F0A', '#FF9F0A'], ink: '#000000', glow: '#FFD60A', hold: 1300, size: 0.92 },
+  hundred: { word: 'CENTURY', sub: 'a hundred', bg: ['#FFD60A', '#FFD60A', '#FFD60A'], ink: '#000000', glow: '#FFFFFF', hold: 1600, size: 0.72 },
+  hattrick: { word: 'HAT-TRICK', sub: 'three in three', bg: ['#AF52DE', '#AF52DE', '#AF52DE'], ink: '#FFFFFF', glow: '#FFD60A', hold: 1600, size: 0.6 },
 };
 
 /** Sparks flying out from a point, like a firework over the stands. */
@@ -112,7 +112,6 @@ export function MomentFlash({ moment }: { moment: Moment | null }) {
     <Animated.View pointerEvents="none" accessibilityLiveRegion="assertive" accessibilityLabel={`${look.word}${shown.caption ? `, ${shown.caption}` : ''}`} style={[StyleSheet.absoluteFill, s.root, { opacity }]}>
       <LinearGradient colors={look.bg} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={StyleSheet.absoluteFill} />
       {/* The ground under the lights, faint, so it reads as a moment in the match. */}
-      <OvalGround opacity={0.1} drift={false} style={{ top: '35%' }} />
       <LinearGradient colors={['transparent', `${look.glow}33`, 'transparent']} start={{ x: 0, y: 0.3 }} end={{ x: 1, y: 0.7 }} style={StyleSheet.absoluteFill} />
       {/* Speed lines behind the word. */}
       {(shown.kind === 'four' || shown.kind === 'wicket') && (
@@ -167,8 +166,8 @@ const s = StyleSheet.create({
   ballGlow: { position: 'absolute', width: 90, height: 90, borderRadius: 45 },
   speed: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' },
   speedLine: { position: 'absolute', left: 0, height: 3, borderRadius: 2 },
-  word: { fontFamily: font.posterBlack, letterSpacing: -5, textShadowRadius: 30, textShadowOffset: { width: 0, height: 0 } },
+  word: { ...font.posterBlack, textShadowRadius: 30, textShadowOffset: { width: 0, height: 0 } },
   capWrap: { alignItems: 'center', marginTop: 4, gap: 4 },
-  sub: { fontFamily: font.heavy, fontSize: 13, letterSpacing: 4 },
-  caption: { fontFamily: font.poster, fontSize: 26, letterSpacing: -0.4 },
+  sub: { ...font.heavy, fontSize: 13, letterSpacing: 4 },
+  caption: { ...font.poster, fontSize: 28 },
 });

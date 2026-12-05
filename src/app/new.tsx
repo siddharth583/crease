@@ -1,9 +1,12 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../components/Icon.tsx';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Card, Chip, IconButton, PressableScale, Screen, SectionLabel, Segmented, Stepper, tap, useToast, WideHead } from '../components/ui.tsx';
+import { LinearGradient } from 'expo-linear-gradient';
+import { BigTitle, Button, Card, Chip, IconButton, PressableScale, Screen, Segmented, Stepper, tap, useToast, WideHead } from '../components/ui.tsx';
+import { Flood, Glass, GlassButton } from '../components/Glass.tsx';
+import { TeamCrest } from '../components/TeamCrest.tsx';
 import { Columns, Page, useLayout } from '../components/layout.tsx';
 import { TossScene, type TossResult } from '../components/TossScene.tsx';
 import { NameSuggestions } from '../components/NameSuggestions.tsx';
@@ -16,7 +19,7 @@ import { DEFAULT_TEAMS, HOUSE_RULES } from '../engine/squad.ts';
 import { fillSides, strengths } from '../engine/teams.ts';
 import { useSquad } from '../store/squad.ts';
 import { useAccess } from '../store/sync.tsx';
-import { colors, edge, radius, space, font } from '../theme.ts';
+import { colors, edge, radius, space, font, ownTeamTheme, pairTint, type, FIELD } from '../theme.ts';
 
 /** `captain` and `keeper` are indexes into `players`. */
 type Draft = { name: string; players: string[]; captain?: number; keeper?: number };
@@ -107,11 +110,74 @@ function Grip({ index, compact, onStart, onMove, onEnd }: { index: number; compa
   ).current;
   return (
     <View {...pan.panHandlers} accessibilityLabel={`Hold and drag to move player ${index + 1}`} style={styles.grip}>
-      <Ionicons name="reorder-two" size={16} color={colors.faint} />
+      <Icon name="reorder-two" size={16} color={colors.faint} />
       {!compact && <Text style={styles.playerNum}>{index + 1}</Text>}
     </View>
   );
 }
+
+/** A side's colour on this page: its own, or a shade of the pitch. */
+const sideColour = (name: string, side: 0 | 1) => ownTeamTheme(name)?.accent ?? FIELD[side];
+
+/** The lengths most matches are played at, one tap each; any other is a step away. */
+const OVERS = [5, 6, 8, 10, 12, 15, 20];
+
+/** A step's heading: its number in a green disc, what it is, and in grey what it's for. */
+function StepHead({ n, title, sub, flush }: { n: number; title: string; sub?: string; flush?: boolean }) {
+  return (
+    <View style={[styles.step, flush && { marginTop: 0 }]} accessibilityRole="header" accessibilityLabel={`Step ${n}: ${title}${sub ? `, ${sub}` : ''}`}>
+      <View style={styles.stepNo}>
+        <Text style={styles.stepNoText}>{n}</Text>
+      </View>
+      <Text style={styles.stepTitle} numberOfLines={1}>
+        {title}
+        {sub ? <Text style={styles.stepSub}> {sub}</Text> : null}
+      </Text>
+    </View>
+  );
+}
+
+/** One side as a big card in its colour: the crest on glass, the name, how many are named. */
+function SideCard({ name, colour, count, named }: { name: string; colour: string; count: number; named: number }) {
+  return (
+    <View style={styles.sideCard} accessibilityLabel={`${name}, ${count} players`}>
+      <LinearGradient colors={[colour, colour]} style={StyleSheet.absoluteFill} />
+      <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.12)', 'rgba(0,0,0,0.28)']} style={StyleSheet.absoluteFill} />
+      <Glass tone="onColor" style={styles.sideDisc}>
+        <TeamCrest name={name} size={52} />
+      </Glass>
+      <Text style={styles.sideCardName} numberOfLines={2}>
+        {name}
+      </Text>
+      <Text style={styles.sideCardMeta} numberOfLines={1}>
+        {named > 0 && named < count ? `${named} of ${count} named` : `${count} players`}
+      </Text>
+    </View>
+  );
+}
+
+/** The two sides facing off, a VS between them. */
+function FaceOff({ names, teams }: { names: string[]; teams: [Draft, Draft] }) {
+  return (
+    <View style={styles.faceOff}>
+      {([0, 1] as const).map((i) => (
+        <View key={i} style={{ flex: 1, minWidth: 0 }}>
+          <SideCard
+            name={names[i]}
+            colour={sideColour(names[i], i)}
+            count={teams[i].players.length}
+            named={teams[i].players.filter((p) => p.trim()).length}
+          />
+        </View>
+      ))}
+      <View style={styles.vsFace} pointerEvents="none">
+        <Text style={styles.vsFaceText}>VS</Text>
+      </View>
+    </View>
+  );
+}
+
+/** A round glass button on the flood: white icon, 44 across. */
 
 function TeamEditor({
   label,
@@ -191,16 +257,20 @@ function TeamEditor({
   };
 
   return (
-    <Card style={{ gap: space.md }}>
-      <TextInput
-        value={draft.name}
-        onChangeText={(name) => onChange({ ...draft, name })}
-        placeholder={label}
-        placeholderTextColor={colors.faint}
-        style={styles.teamInput}
-        maxLength={28}
-        autoCapitalize="words"
-      />
+    <Card style={{ gap: space.md, borderRadius: 24 }}>
+      <View style={styles.teamRow}>
+        <TeamCrest name={draft.name.trim() || label} size={36} />
+        <TextInput
+          value={draft.name}
+          onChangeText={(name) => onChange({ ...draft, name })}
+          placeholder={label}
+          placeholderTextColor={colors.faint}
+          style={styles.teamInput}
+          maxLength={28}
+          autoCapitalize="words"
+          accessibilityLabel={`${label} name`}
+        />
+      </View>
       {saved.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
           {saved.map((t) => (
@@ -222,11 +292,11 @@ function TeamEditor({
         style={styles.squadToggle}
         accessibilityRole="button"
       >
-        <Ionicons name="people" size={18} color={colors.muted} />
+        <Icon name="people" size={18} color={colors.muted} />
         <Text style={styles.squadText}>
           {named === 0 ? `${draft.players.length} players · add names` : `${named} of ${draft.players.length} named`}
         </Text>
-        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
       </Pressable>
       {repeated.length > 0 && (
         <Text style={styles.twice}>
@@ -284,7 +354,7 @@ function TeamEditor({
                 onPress={() => onSwap(i)}
                 style={[mark, !p.trim() && { opacity: 0.35 }]}
               >
-                <Ionicons name="swap-vertical" size={16} color={colors.muted} />
+                <Icon name="swap-vertical" size={16} color={colors.muted} />
               </PressableScale>
             </Animated.View>
             {typing === i && !drag && (
@@ -541,18 +611,14 @@ function NewMatchScreen() {
   const headSub = ongoing?.next
     ? `${ongoing.name} · best of ${ongoing.of} · ${ongoing.status}`
     : fromAuction
-      ? 'The teams from the auction, captains and keepers set. Then the toss.'
+      ? 'Sides from the auction. Then the toss.'
       : fresh && source
         ? 'Same two sides, a fresh scoreline. Then the toss.'
         : source
         ? 'Same teams. Straight to the toss.'
-        : 'The usual two sides, ready to change. Then out to the middle for the toss.';
-  const heading = (
-    <>
-      <Text style={styles.title}>{headTitle}</Text>
-      <Text style={styles.subtitle}>{headSub}</Text>
-    </>
-  );
+        : 'The usual sides. Then the toss.';
+  // The big title's grey second line: how things stand.
+  const headTwo = ongoing?.next ? ongoing.name : fresh && source ? 'Same two sides' : source ? 'Same sides again' : 'Sides, overs, toss';
   // One match or a series: not offered when this is the next match of one.
   const kindPicker = ongoing?.next ? null : (
     <View style={{ gap: space.md }}>
@@ -594,7 +660,7 @@ function NewMatchScreen() {
             const lead = hi === lo ? null : o.teams[o.wins[0] > o.wins[1] ? 0 : 1];
             return (
               <View key={o.id} style={styles.endsNote}>
-                <Ionicons name="flag-outline" size={14} color={colors.gold} />
+                <Icon name="flag-outline" size={14} color={colors.gold} />
                 <Text style={styles.endsNoteText}>
                   Starting this ends {o.name}: {lead ? `${lead} win it ${hi}–${lo}` : `drawn ${hi}–${lo}`}.
                 </Text>
@@ -608,9 +674,9 @@ function NewMatchScreen() {
   const auctionLink =
     !fromAuction && !source ? (
       <PressableScale scaleTo={0.98} onPress={() => router.push('/auction/new')} style={styles.auctionLink}>
-        <Ionicons name="hammer-outline" size={18} color={colors.accentInk} />
+        <Icon name="hammer-outline" size={18} color={colors.accentInk} />
         <Text style={styles.auctionText}>Pick the teams by auction</Text>
-        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        <Icon name="chevron-forward" size={16} color={colors.faint} />
       </PressableScale>
     ) : null;
   const editor = (side: 0 | 1) => (
@@ -651,9 +717,30 @@ function NewMatchScreen() {
       </Text>
     </Card>
   );
+  const oversChips = (
+    <View style={styles.oversGrid} accessibilityLabel="Overs per innings">
+      {[...OVERS, ...(OVERS.includes(rules.overs) ? [] : [rules.overs])].map((n) => {
+        const on = rules.overs === n;
+        return (
+          <PressableScale
+            key={n}
+            accessibilityLabel={`${n} overs`}
+            accessibilityState={{ selected: on }}
+            scaleTo={0.92}
+            wrapStyle={styles.oversCell}
+            onPress={() => setRules((r) => ({ ...r, overs: n }))}
+            style={[styles.oversChip, on && styles.oversChipOn]}
+          >
+            <Text style={[styles.oversNum, on && { color: colors.bg }]}>{n}</Text>
+            <Text style={[styles.oversUnit, on && { color: colors.bg, opacity: 0.7 }]}>overs</Text>
+          </PressableScale>
+        );
+      })}
+    </View>
+  );
   const formatCard = (
-    <Card style={{ paddingVertical: space.sm }}>
-      <Stepper label="Overs" hint="Per innings" value={rules.overs} min={1} max={50} onChange={(overs) => setRules((r) => ({ ...r, overs }))} />
+    <Card style={{ paddingVertical: space.sm, borderRadius: 24 }}>
+      <Stepper label="Overs" hint="Any length, per innings" value={rules.overs} min={1} max={50} onChange={(overs) => setRules((r) => ({ ...r, overs }))} />
       <View style={styles.divider} />
       <Stepper label="Players" hint="Per side" value={size} min={2} max={11} onChange={setSizeAll} />
       {(() => {
@@ -669,11 +756,28 @@ function NewMatchScreen() {
       })()}
     </Card>
   );
+  // The toss is the last step: Start opens it, out in the middle.
+  const tossCard = (
+    <Card style={styles.tossCard}>
+      <View style={styles.tossCoin}>
+        <Icon name="disc" size={26} color={colors.gold} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.tossTitle}>Out in the middle</Text>
+        <Text style={styles.tossBody}>
+          Start takes you to the toss: say who won it, or flip a coin here, and the winner chooses to bat or bowl.
+        </Text>
+      </View>
+    </Card>
+  );
+  const startLabel = ongoing?.next ? `Start match ${ongoing.next}` : kind === 'series' ? 'Start the series' : 'Start match';
   const startButton = (
-    <Button
-      label={ongoing?.next ? `Start match ${ongoing.next}` : kind === 'series' ? 'Start the series' : 'Start match'}
-      icon="play"
-      style={wide && styles.startWide}
+    <PressableScale
+      accessibilityLabel={`${startLabel}: on to the toss`}
+      haptic="medium"
+      scaleTo={0.97}
+      wrapStyle={wide ? styles.startWide : undefined}
+      style={styles.primary}
       onPress={() => {
         if (tooFew >= 0) {
           toast.show(`${names[tooFew]} needs at least 2 players`, 'error');
@@ -686,27 +790,28 @@ function NewMatchScreen() {
         }
         setTossing(true);
       }}
-    />
+    >
+      <Text style={styles.primaryText}>{startLabel}</Text>
+      <Icon name="arrow-forward" size={18} color={colors.onAccent} />
+    </PressableScale>
   );
+  const summary = `${rules.overs} overs · ${size} a side${kind === 'series' && !ongoing?.next ? ` · best of ${seriesOf}` : ''}`;
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   return (
-    <Screen>
-      {wide ? (
+    <Screen style={wide ? undefined : { paddingTop: 0 }}>
+      {wide && (
         // A tablet or laptop: Back and the title on one line, as on every other page.
         <View style={{ paddingHorizontal: gutter, paddingTop: space.lg }}>
           <Page>
-            <WideHead title={headTitle} sub={headSub} onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+            <WideHead title={headTitle} sub={headSub} onBack={back} />
           </Page>
-        </View>
-      ) : (
-        <View style={styles.header}>
-          <IconButton icon="chevron-back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>
       )}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           scrollEnabled={!locked}
-          contentContainerStyle={wide ? { paddingHorizontal: gutter, paddingBottom: 140 } : { padding: space.lg, paddingBottom: 140 }}
+          contentContainerStyle={wide ? { paddingHorizontal: gutter, paddingBottom: 150 } : { padding: space.lg, paddingTop: insets.top + space.sm, paddingBottom: 190 }}
           keyboardShouldPersistTaps="handled"
         >
           {wide ? (
@@ -716,7 +821,7 @@ function NewMatchScreen() {
             <Page>
               <Columns weights={[5, 2]} tablet={1} laptop={2} gap={space.xl}>
                 <View>
-                  <SectionLabel flush>Teams</SectionLabel>
+                  <StepHead flush n={1} title="The sides" sub="and who plays" />
                   {auctionLink}
                   <View style={[styles.sides, !desk && { gap: space.lg }]}>
                     <View style={styles.side}>{editor(0)}</View>
@@ -728,22 +833,27 @@ function NewMatchScreen() {
                 </View>
                 {desk ? (
                   <View style={{ gap: space.md }}>
-                    <View style={{ marginBottom: -space.md }}>
-                      <SectionLabel flush>Match</SectionLabel>
-                    </View>
+                    <StepHead flush n={2} title="The match" sub="how long" />
                     {kindPicker}
+                    {oversChips}
                     {formatCard}
                     {commonCard}
+                    <StepHead n={3} title="The toss" />
+                    {tossCard}
                   </View>
                 ) : (
                   <View>
-                    <SectionLabel>Match</SectionLabel>
+                    <StepHead n={2} title="The match" sub="how long" />
                     <Columns gap={space.md}>
                       <View style={{ gap: space.md }}>
                         {kindPicker}
+                        {oversChips}
                         {formatCard}
                       </View>
-                      {commonCard}
+                      <View style={{ gap: space.md }}>
+                        {commonCard}
+                        {tossCard}
+                      </View>
                     </Columns>
                   </View>
                 )}
@@ -751,9 +861,16 @@ function NewMatchScreen() {
             </Page>
           ) : (
             <>
-              {heading}
-              {kindPicker && <View style={{ marginTop: space.lg }}>{kindPicker}</View>}
-              <SectionLabel>Teams</SectionLabel>
+              {/* The page opens on the two sides' colours, the title white on them. */}
+              <Flood motif="kolam" tint={pairTint(names[0], names[1])} height={insets.top + 440} />
+              <View style={styles.topBar}>
+                <GlassButton icon="chevron-back" label="Back" onPress={back} />
+              </View>
+              <BigTitle onTint title={headTitle} sub={headTwo} />
+              <Text style={styles.heroLine}>{headSub}</Text>
+              <FaceOff names={names} teams={teams} />
+
+              <StepHead n={1} title="The sides" sub="and who plays" />
               {auctionLink}
               <View style={{ gap: space.md }}>
                 {editor(0)}
@@ -763,27 +880,43 @@ function NewMatchScreen() {
                 {editor(1)}
               </View>
               <View style={{ marginTop: space.md }}>{commonCard}</View>
-              <SectionLabel>Format</SectionLabel>
-              {formatCard}
+
+              <StepHead n={2} title="The match" sub="how long" />
+              <View style={{ gap: space.md }}>
+                {kindPicker}
+                {oversChips}
+                {formatCard}
+              </View>
+
+              <StepHead n={3} title="The toss" sub="then play" />
+              {tossCard}
             </>
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+      {/* The start stays in reach at the foot of the page, on glass, with what's about to be played above it. */}
       <View style={[styles.footer, { paddingBottom: insets.bottom + space.md }, wide && { paddingHorizontal: gutter }]}>
+        <Glass style={[StyleSheet.absoluteFill, styles.footerGlass]} intensity={60} />
         {wide ? (
-          // The start stays in reach at the foot of the page, with what's about to be played beside it.
           <Page style={styles.footWide}>
-            <Text style={styles.footSummary} numberOfLines={1}>
+            <Text style={[styles.footSummary, styles.footSummaryWide]} numberOfLines={1}>
               <Text style={styles.footStrong}>
                 {names[0]} v {names[1]}
               </Text>
-              {`  ·  ${rules.overs} overs  ·  ${size} a side`}
-              {kind === 'series' && !ongoing?.next ? `  ·  best of ${seriesOf}` : ''}
+              {`  ·  ${summary}`}
             </Text>
             {startButton}
           </Page>
         ) : (
-          startButton
+          <>
+            <Text style={styles.footSummary} numberOfLines={1}>
+              <Text style={styles.footStrong}>
+                {names[0]} v {names[1]}
+              </Text>
+              {`  ·  ${summary}`}
+            </Text>
+            {startButton}
+          </>
         )}
       </View>
       <TossScene
@@ -801,79 +934,120 @@ function NewMatchScreen() {
 }
 
 const styles = StyleSheet.create({
-  noAccess: { color: colors.text, fontSize: 16, fontFamily: font.semibold, lineHeight: 23 },
+  noAccess: { color: colors.text, fontSize: 17, ...font.semibold, lineHeight: 23 },
   pasteBox: { gap: space.sm, marginTop: space.sm },
   // 44 tall, and a little wider to the thumb than it looks (hitSlop), so C, WK and ⇅ are easy to hit.
   mark: {
     width: 40,
     height: 44,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.borderHi,
+    borderRadius: 12,
+    backgroundColor: colors.inset,
     alignItems: 'center',
     justifyContent: 'center',
   },
   markCompact: { width: 36 },
-  markOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  markText: { color: colors.faint, fontSize: 11, fontFamily: font.heavy },
+  markOn: { backgroundColor: colors.accent },
+  markText: { color: colors.muted, fontSize: 12, ...font.heavy },
   markTextOn: { color: colors.onAccent },
-  endsNote: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: space.sm },
-  endsNoteText: { flex: 1, color: colors.gold, fontSize: 12, fontFamily: font.semibold },
+  endsNote: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: space.sm },
+  endsNoteText: { flex: 1, color: colors.gold, fontSize: 13, ...font.medium },
   seriesInput: {
     color: colors.text,
-    fontSize: 15,
-    fontFamily: font.medium,
-    backgroundColor: colors.bg,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
+    fontSize: 17,
+    ...font.regular,
+    backgroundColor: colors.inset,
+    borderRadius: 12,
     paddingHorizontal: space.md,
     height: 46,
   },
   pasteInput: {
     color: colors.text,
-    fontSize: 14,
-    fontFamily: font.regular,
-    backgroundColor: colors.bg,
-    borderRadius: radius.sm,
-    borderWidth: 1,
+    fontSize: 15,
+    ...font.regular,
+    backgroundColor: 'transparent',
+    borderRadius: 12,
+    borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: colors.borderHi,
     padding: space.md,
     minHeight: 64,
     textAlignVertical: 'top',
   },
-  header: {
-    flexDirection: 'row',
+  // On the flood: Back on glass, the two-tone title, a line on what's next, and the sides facing off.
+  topBar: { flexDirection: 'row', alignItems: 'center', marginBottom: space.lg },
+  heroLine: { color: 'rgba(255,255,255,0.86)', fontSize: 15, lineHeight: 20, ...font.medium, marginTop: space.md },
+  faceOff: { flexDirection: 'row', gap: space.md, marginTop: space.xl },
+  sideCard: { borderRadius: 28, overflow: 'hidden', alignItems: 'center', paddingVertical: space.xl, paddingHorizontal: space.md, gap: space.sm, minHeight: 196, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.35)', boxShadow: '0px 12px 30px rgba(0,0,0,0.22)' },
+  sideDisc: { width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', marginBottom: space.xs },
+  sideCardName: { color: '#FFFFFF', fontSize: 19, lineHeight: 23, ...font.heavy, letterSpacing: -0.4, textAlign: 'center' },
+  sideCardMeta: { color: 'rgba(255,255,255,0.8)', fontSize: 13, ...font.medium },
+  vsFace: {
+    position: 'absolute',
+    left: '50%',
+    top: 70,
+    marginLeft: -26,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: space.lg,
-    paddingVertical: space.sm,
+    justifyContent: 'center',
+    boxShadow: '0px 6px 18px rgba(0,0,0,0.25)',
   },
-  title: { fontFamily: font.posterBlack, fontSize: 38, lineHeight: 42, color: colors.text, letterSpacing: -1.4 },
+  vsFaceText: { color: '#000000', fontSize: 17, ...font.heavy, fontStyle: 'italic', letterSpacing: -0.6 },
+  // A step: the number in a green disc, then what it is, and in grey what for.
+  step: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.xxl, marginBottom: space.md },
+  stepNo: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  stepNoText: { color: colors.onAccent, fontSize: 15, ...font.heavy, ...type.num },
+  stepTitle: { flex: 1, color: colors.text, fontSize: 24, lineHeight: 30, ...font.heavy, letterSpacing: -0.5 },
+  stepSub: { color: colors.faint },
+  // The overs: big tiles, one tap each, the chosen one in full ink.
+  oversGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  oversCell: { width: '23%' },
+  oversChip: { height: 72, borderRadius: 20, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  oversChipOn: { backgroundColor: colors.text },
+  oversNum: { color: colors.text, fontSize: 30, lineHeight: 34, ...font.heavy, letterSpacing: -1, ...type.num },
+  oversUnit: { color: colors.faint, fontSize: 12, ...font.medium, marginTop: -2 },
+  tossCard: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: 24 },
+  tossCoin: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.goldDim, alignItems: 'center', justifyContent: 'center' },
+  tossTitle: { color: colors.text, fontSize: 17, ...font.semibold },
+  tossBody: { color: colors.muted, fontSize: 13, lineHeight: 18, ...font.regular, marginTop: 2 },
   // The two sides side by side, the vs badge riding on the seam between them.
   sides: { flexDirection: 'row', gap: space.xl, alignItems: 'flex-start' },
   side: { flex: 1, minWidth: 0 },
-  vsWide: { position: 'absolute', left: '50%', top: space.md, marginLeft: -23, zIndex: 2 },
+  vsWide: { position: 'absolute', left: '50%', top: space.md, marginLeft: -24, zIndex: 2 },
   footWide: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
-  footSummary: { flex: 1, minWidth: 0, color: colors.muted, fontSize: 15, fontFamily: font.medium },
-  footStrong: { color: colors.text, fontFamily: font.bold },
+  footSummary: { flexShrink: 1, color: colors.muted, fontSize: 13, ...font.regular, textAlign: 'center', marginBottom: space.sm },
+  footStrong: { color: colors.text, ...font.semibold },
+  footSummaryWide: { flex: 1, minWidth: 0, textAlign: 'left', marginBottom: 0, fontSize: 15 },
   startWide: { width: 320 },
-  subtitle: { color: colors.muted, fontSize: 15, fontFamily: font.medium, marginTop: 4 },
+  // The one primary action: an accent pill, 56 high, under the thumb.
+  primary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 56,
+    borderRadius: radius.pill,
+    backgroundColor: colors.accent,
+    boxShadow: '0px 10px 30px rgba(0,0,0,0.18)',
+  },
+  primaryText: { color: colors.onAccent, fontSize: 17, ...font.semibold },
+  teamRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   // 44 high to the thumb, with the extra taken back in margin so the card looks the same.
-  teamInput: { color: colors.text, fontSize: 23, fontFamily: font.posterBlack, paddingVertical: 8, marginVertical: -6, letterSpacing: -0.8 },
+  teamInput: { flex: 1, minWidth: 0, color: colors.text, fontSize: 24, ...font.heavy, letterSpacing: -0.5, paddingVertical: 8, marginVertical: -8 },
   squadToggle: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    backgroundColor: colors.surfaceHi,
+    backgroundColor: colors.inset,
     borderRadius: radius.pill,
     paddingHorizontal: space.lg,
     height: 46,
   },
-  squadText: { color: colors.muted, fontSize: 14, fontFamily: font.semibold, flex: 1 },
+  squadText: { color: colors.text, fontSize: 15, ...font.medium, flex: 1 },
   playerRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  playerNum: { color: colors.faint, width: 18, textAlign: 'right', fontFamily: font.bold },
+  playerNum: { color: colors.faint, width: 18, textAlign: 'right', ...font.semibold },
   grip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -885,23 +1059,22 @@ const styles = StyleSheet.create({
   },
   suggestions: { marginLeft: 32 },
   playerInputCompact: { paddingHorizontal: space.sm },
-  lifted: { zIndex: 10, backgroundColor: colors.surfaceHi, borderRadius: radius.sm, ...edge },
+  lifted: { zIndex: 10, backgroundColor: colors.surfaceHi, borderRadius: 12, ...edge },
   playerInput: {
     flex: 1,
     // On a narrow phone the name gives way, so the C, WK and swap buttons stay on screen.
     minWidth: 0,
     color: colors.text,
-    fontSize: 15, fontFamily: font.regular,
-    backgroundColor: colors.bg,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
+    fontSize: 17,
+    ...font.regular,
+    backgroundColor: colors.inset,
+    borderRadius: 12,
     paddingHorizontal: space.md,
     height: 44,
   },
-  twice: { color: colors.danger, fontSize: 13, fontFamily: font.semibold },
-  help: { color: colors.faint, fontSize: 12, fontFamily: font.regular, marginLeft: 32 },
-  vs: { alignItems: 'center', marginVertical: -26, zIndex: 2 },
+  twice: { color: colors.danger, fontSize: 13, ...font.semibold },
+  help: { color: colors.faint, fontSize: 13, lineHeight: 18, ...font.regular, marginLeft: 32 },
+  vs: { alignItems: 'center', marginVertical: -28, zIndex: 2 },
   vsBadge: {
     width: 46,
     height: 46,
@@ -912,20 +1085,20 @@ const styles = StyleSheet.create({
     borderWidth: 4,
     borderColor: colors.bg,
   },
-  vsText: { color: colors.bg, fontFamily: font.posterBlack, fontSize: 15 },
-  divider: { height: 1, backgroundColor: colors.border },
+  vsText: { color: colors.bg, ...font.heavy, fontSize: 15, fontStyle: 'italic' },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   auctionLink: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    backgroundColor: colors.accentDim,
-    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderRadius: 20,
     paddingHorizontal: space.lg,
-    height: 48,
+    height: 56,
     marginBottom: space.md,
   },
-  auctionText: { flex: 1, color: colors.text, fontSize: 14, fontFamily: font.bold },
-  question: { color: colors.muted, fontSize: 13, fontFamily: font.bold },
+  auctionText: { flex: 1, color: colors.text, fontSize: 17, ...font.semibold },
+  question: { color: colors.text, fontSize: 17, ...font.semibold },
   footer: {
     position: 'absolute',
     left: 0,
@@ -933,8 +1106,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingHorizontal: space.lg,
     paddingTop: space.md,
-    backgroundColor: colors.bg,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
   },
+  footerGlass: { borderRadius: 0, borderWidth: 0, borderTopWidth: StyleSheet.hairlineWidth },
 });

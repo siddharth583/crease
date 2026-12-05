@@ -1,8 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
+import { Motif } from './Motif.tsx';
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, font, gradients, radius, space } from '../theme.ts';
-import { Stumps, OvalGround } from './cricket.tsx';
+import { Stumps } from './cricket.tsx';
 import { Rise } from './motion.tsx';
 import { Button } from './ui.tsx';
 
@@ -22,9 +23,9 @@ export function StumpsScreen({ kicker, title, body, action, onAction }: { kicker
       <LinearGradient pointerEvents="none" colors={gradients.glow} style={StyleSheet.absoluteFill} />
       <View style={styles.panel}>
         <LinearGradient colors={gradients.hero} style={StyleSheet.absoluteFill} />
-        <OvalGround />
+        <Motif kind="kolam" color={colors.text} opacity={0.05} />
         <Rise>
-          <Stumps size={96} hit={hit} color="#F4F1E6" bail={colors.gold} />
+          <Stumps size={96} hit={hit} color={colors.text} bail={colors.gold} />
         </Rise>
         <Rise index={1}>
           <Text style={styles.kicker}>{kicker}</Text>
@@ -74,7 +75,7 @@ export class ErrorBoundary extends Component<Props, State> {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: space.lg },
   panel: { width: '100%', maxWidth: 440, borderRadius: radius.xl, overflow: 'hidden', alignItems: 'center', padding: space.xl, paddingTop: space.xxl, gap: space.md, borderWidth: 1, borderColor: colors.borderHi },
-  kicker: { color: colors.gold, fontSize: 11, fontFamily: font.bold, letterSpacing: 1.4, textTransform: 'uppercase', textAlign: 'center' },
-  title: { color: '#F4F1E6', fontFamily: font.posterBlack, fontSize: 28, lineHeight: 32, textAlign: 'center', letterSpacing: -0.6 },
-  body: { color: '#94AB9D', fontFamily: font.regular, fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  kicker: { color: colors.gold, fontSize: 11, ...font.bold, letterSpacing: 0, textAlign: 'center' },
+  title: { color: colors.text, ...font.posterBlack, fontSize: 28, lineHeight: 32, textAlign: 'center' },
+  body: { color: colors.muted, ...font.regular, fontSize: 15, lineHeight: 22, textAlign: 'center' },
 });

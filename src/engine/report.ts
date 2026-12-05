@@ -24,8 +24,8 @@ function playedInnings(match: Match, state: MatchState) {
 
 /** A side's own colour: the club's two sides wear their themes, any other side a steady colour from its name. */
 const OWN: Record<string, { ink: string; deep: string }> = {
-  'copan strikers': { ink: '#4FC3FF', deep: '#1A6FA6' },
-  'copan royals': { ink: '#FFC940', deep: '#8A5E00' },
+  'copan strikers': { ink: '#4FB8F0', deep: '#0B6FA8' },
+  'copan royals': { ink: '#A98BFF', deep: '#6440D0' },
 };
 const hash = (t: string) => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 function sideColour(name: string) {

@@ -1,5 +1,4 @@
-import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 
 // Crease's motion: quick to start, slow to settle (ease-out-quint), with springs only where a thing lands. Every
@@ -9,7 +8,6 @@ const native = Platform.OS !== 'web';
 
 /** The house curve: fast off the mark, a long soft landing. */
 export const EASE_OUT = Easing.bezier(0.22, 1, 0.36, 1);
-export const EASE_IN_OUT = Easing.bezier(0.65, 0, 0.35, 1);
 
 let reduced = false;
 const listeners = new Set<(v: boolean) => void>();
@@ -107,42 +105,6 @@ export const css = (keyframes: Record<string, object>, ms: number, timing: strin
   return style;
 };
 
-/**
- * A web animation that plays once (an entrance) as CSS: the browser runs it, React isn't touched once per frame. Held
- * at its first frame through the delay and at its last after it ends.
- */
-const compiledOnce = new Map<string, ViewStyle>();
-export const cssOnce = (keyframes: Record<string, object>, ms: number, timing: string, delay = 0): ViewStyle => {
-  const key = JSON.stringify([keyframes, ms, timing, delay]);
-  let style = compiledOnce.get(key);
-  if (!style) {
-    const rule = { animationKeyframes: [keyframes], animationDuration: `${ms}ms`, animationTimingFunction: timing, animationDelay: `${Math.round(delay)}ms`, animationFillMode: 'both', animationIterationCount: 1 };
-    style = StyleSheet.create({ rule: rule as unknown as ViewStyle }).rule;
-    compiledOnce.set(key, style);
-  }
-  return style;
-};
-/** False for the first moment after mounting, then true: lets a CSS transition run from a starting size to the real one. */
-export function useArrived(skip = false) {
-  const [on, set] = useState(skip || native);
-  useEffect(() => {
-    if (on) return;
-    const t = setTimeout(() => set(true), 30);
-    return () => clearTimeout(t);
-  }, [on]);
-  return on;
-}
-/** A CSS transition for one property on the web. */
-export const webTransition = (property: string, ms: number, delay = 0, timing = 'cubic-bezier(0.22, 1, 0.36, 1)') =>
-  ({ transitionProperty: property, transitionDuration: `${ms}ms`, transitionDelay: `${delay}ms`, transitionTimingFunction: timing }) as unknown as ViewStyle;
-/** The house curve as CSS. */
-export const CSS_EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const RISE = { '0%': { opacity: 0, transform: 'translateY(22px) scale(0.97)' }, '100%': { opacity: 1, transform: 'translateY(0px) scale(1)' } };
-const FADE_UP = { '0%': { opacity: 0, transform: 'translateY(20px) scale(0.98)' }, '100%': { opacity: 1, transform: 'translateY(0px) scale(1)' } };
-/** Entrances on the web, ready made: a card rising into place. */
-export const webRise = (delay = 0, ms = 620) => cssOnce(RISE, ms, CSS_EASE_OUT, delay);
-export const webFadeUp = (delay = 0, ms = 640) => cssOnce(FADE_UP, ms, CSS_EASE_OUT, delay);
-
 /** The live dot: a steady centre with a ring that keeps breathing out from it. */
 export function Pulse({ color, size = 8 }: { color: string; size?: number }) {
   const still = useReducedMotion();
@@ -178,17 +140,13 @@ export function Pulse({ color, size = 8 }: { color: string; size?: number }) {
   );
 }
 
-/** The light that used to sweep across cards: retired, it was decoration that kept phones busy. */
-export function Sheen(_: { every?: number; strength?: number }) {
-  return null;
-}
-
 /** A list item. Items used to rise in one after another; now they're simply there. */
 export function Rise({ children, style }: { children: ReactNode; index?: number; style?: StyleProp<ViewStyle>; step?: number }) {
   return <View style={style}>{children}</View>;
 }
 
-const CONFETTI = ['#D7FF3A', '#F4F1E6', '#7FE6FF', '#FFCB52', '#B9A6FF'];
+/** Apple's green, yellow, cyan, orange and purple. */
+const CONFETTI = ['#30D158', '#FFD60A', '#64D2FF', '#FF9F0A', '#BF5AF2'];
 
 /** A short burst of confetti falling over a win. Plays once when it mounts. */
 export function Confetti({ count = 28, height = 520 }: { count?: number; height?: number }) {

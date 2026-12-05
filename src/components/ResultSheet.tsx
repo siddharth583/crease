@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './Icon.tsx';
 import { StyleSheet, Text, View } from 'react-native';
 import { addEvent, matchState } from '../engine/engine.ts';
 import type { Match } from '../engine/types.ts';
@@ -34,7 +34,7 @@ export function ResultSheet({ match, visible, onClose, onPick }: { match: Match;
     <Sheet visible={visible} onClose={onClose} title="Change the result">
       <View style={{ gap: space.sm, paddingBottom: space.md }}>
         <View style={styles.intro}>
-          <Ionicons name="information-circle-outline" size={18} color={colors.gold} />
+          <Icon name="information-circle-outline" size={18} color={colors.gold} />
           <Text style={styles.note}>
             {state.innings[1]?.battingTeam.name ?? 'The chase'} batted second and the innings was ended early. Pick how the match is called: on the score, a draw, or a forfeit.
           </Text>
@@ -52,10 +52,10 @@ export function ResultSheet({ match, visible, onClose, onPick }: { match: Match;
               style={[styles.choice, current && styles.choiceOn]}
             >
               <View style={[styles.icon, current && { backgroundColor: colors.accent }]}>
-                <Ionicons name={current ? 'checkmark' : c.icon} size={18} color={current ? colors.onAccent : colors.muted} />
+                <Icon name={current ? 'checkmark' : c.icon} size={18} color={current ? colors.onAccent : colors.muted} />
               </View>
               <Text style={styles.choiceText}>{c.label}</Text>
-              {current && <Text style={styles.now}>CURRENT</Text>}
+              {current && <Text style={styles.now}>Current</Text>}
             </PressableScale>
           );
         })}
@@ -65,11 +65,11 @@ export function ResultSheet({ match, visible, onClose, onPick }: { match: Match;
 }
 
 const styles = StyleSheet.create({
-  note: { flex: 1, color: colors.muted, fontSize: 13, fontFamily: font.regular, lineHeight: 19 },
+  note: { flex: 1, color: colors.muted, fontSize: 13, ...font.regular, lineHeight: 19 },
   intro: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start', backgroundColor: colors.goldDim, borderRadius: radius.md, padding: space.md },
   choice: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingHorizontal: space.md, borderRadius: radius.lg, backgroundColor: colors.surfaceHi, borderWidth: 1, borderColor: colors.border },
   choiceOn: { borderColor: colors.accent },
   icon: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  choiceText: { flex: 1, color: colors.text, fontSize: 15, fontFamily: font.bold },
-  now: { color: colors.accentInk, fontSize: 10, fontFamily: font.heavy, letterSpacing: 1 },
+  choiceText: { flex: 1, color: colors.text, fontSize: 15, ...font.bold },
+  now: { color: colors.accentInk, fontSize: 11, ...font.heavy, letterSpacing: 0 },
 });

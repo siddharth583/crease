@@ -1,14 +1,14 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Icon } from '../../components/Icon.tsx';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { Animated, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BigHits } from '../../components/BigHits.tsx';
-import { Avatar } from '../../components/Avatar.tsx';
+import { Avatar, PlayerFigure } from '../../components/Avatar.tsx';
 import { Columns, Page, useLayout } from '../../components/layout.tsx';
 import { RatingChips } from '../../components/Ratings.tsx';
-import { Button, Card, Chip, PageToneProvider, PitchStripes, PressableScale, Screen, SectionLabel, useToast, WideHead } from '../../components/ui.tsx';
+import { BigTitle, Button, Card, IconButton, MetaPill, PageToneProvider, PressableScale, Screen, SectionLabel, StatRow, useToast } from '../../components/ui.tsx';
+import { Flood, Glass, ScrollEdgeBar, GlassButton } from '../../components/Glass.tsx';
 import { playerRatings } from '../../engine/ratings.ts';
 import { bigHits, matchups } from '../../engine/records.ts';
 import { battingAverage, bestFigures, careerStats, economy, playerKey, strikeRate } from '../../engine/stats.ts';
@@ -18,18 +18,18 @@ import { nameKey } from '../../engine/teams.ts';
 import { useMatches } from '../../store/matches.tsx';
 import { usePrefs } from '../../store/prefs.ts';
 import { useSquad } from '../../store/squad.ts';
-import { OvalGround, Stagger } from '../../components/cricket.tsx';
-import { CountUp } from '../../components/motion.tsx';
 import { TeamCrest } from '../../components/TeamCrest.tsx';
 import { RequestEditor, RoleChip, SignOutButton, SyncLine } from '../../components/ClubSync.tsx';
 import { useClubSync, usePhotos, useSetPhoto } from '../../store/sync.tsx';
 import { pickPhoto } from '../../store/files.ts';
-import { colors, edge, font, gradients, hero, ownTeamTheme, radius, space, teamTheme, type } from '../../theme.ts';
+import { colors, font, ownTeamTheme, radius, space, teamTheme, type, sideTint } from '../../theme.ts';
 
 // My profile: who's signed in and what they can do in the club, and their own cricket once they say which squad
-// player they are. That choice is kept on this phone, for each account.
+// player they are. That choice is kept on this phone, for each account. It reads like my own player page: my side's
+// colour across the top, my photo in a glass ring, my runs huge, then my numbers as a bento and the account under it.
 
 const fmt = (n: number | null, digits = 1) => (n === null ? '–' : n.toFixed(digits));
+
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { wide, desk, gutter } = useLayout();
@@ -40,6 +40,7 @@ export default function ProfileScreen() {
   const toast = useToast();
   const { prefs, setPrefs } = usePrefs();
   const sync = useClubSync();
+  const scrollY = useRef(new Animated.Value(0)).current;
   const account = sync.user?.email ?? '';
   // The squad player with this account's email is them; a pick made on this phone (for anyone else) comes after.
   const byEmail = playerForEmail(squad, sync.user?.email);
@@ -78,13 +79,15 @@ export default function ProfileScreen() {
   // My cricket wears my side's colours, as my player page does.
   const side = teamTheme(career?.team);
   const tone = ownTeamTheme(career?.team) ?? null;
+  const tint = sideTint(career?.team);
 
   const [query, setQuery] = useState('');
   const shown = others.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()));
   const noSync = sync.status === 'unavailable';
+  const openSettings = () => router.push('/settings');
 
   const accountCard = (
-    <Card style={{ gap: space.md }}>
+    <Card style={{ gap: space.md, borderRadius: 22 }}>
       <View style={styles.account}>
         <Avatar photo={myPhoto ?? sync.user?.photo} name={sync.user?.name ?? me ?? ''} size={52} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -99,6 +102,7 @@ export default function ProfileScreen() {
         </View>
         {sync.user && <RoleChip role={sync.role} />}
       </View>
+      <View style={styles.rule} />
       <SyncLine />
       {sync.role === 'owner' && <Text style={styles.note}>You’re the admin: you manage the squad, the sides and who can edit.</Text>}
       {sync.role === 'scorer' && <Text style={styles.note}>You’re an editor: you can start and score matches for everyone.</Text>}
@@ -112,282 +116,376 @@ export default function ProfileScreen() {
       <RequestEditor />
     </Card>
   );
+  // Settings as a row of its own, under the account: the way in from the page body, as well as from the glass button.
+  const settingsRow = (
+    <PressableScale scaleTo={0.98} onPress={openSettings} accessibilityLabel="Settings" style={styles.settingsRow}>
+      <View style={styles.rowIcon}>
+        <Icon name="settings-outline" size={18} color={colors.muted} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.rowTitle}>Settings</Text>
+        <Text style={styles.note} numberOfLines={1}>
+          Sync, appearance, backups
+        </Text>
+      </View>
+      <Icon name="chevron-forward" size={16} color={colors.faint} />
+    </PressableScale>
+  );
   const waiting = sync.role === 'owner' && sync.requests.length > 0 && (
-    <Card style={styles.waiting}>
-      <Text style={styles.body}>
+    <View style={styles.waiting}>
+      <View style={styles.waitingIcon}>
+        <Icon name="person-add" size={16} color={colors.onAccent} />
+      </View>
+      <Text style={[styles.body, { flex: 1 }]}>
         {sync.requests.length === 1 ? `${sync.requests[0].name} wants` : `${sync.requests.length} people want`} to be an editor.
       </Text>
-      <Button icon="people-outline" label="Review" onPress={() => router.push('/settings')} />
-    </Card>
+      <PressableScale accessibilityLabel="Review" onPress={openSettings} style={styles.waitingButton}>
+        <Icon name="people-outline" size={15} color={colors.bg} />
+        <Text style={styles.waitingButtonText}>Review</Text>
+      </PressableScale>
+    </View>
   );
-  const settingsButton = (
-    <PressableScale accessibilityLabel="Settings" onPress={() => router.push('/settings')} scaleTo={0.97} style={styles.settingsCard}>
-      <View style={styles.settingsIcon}>
-        <Ionicons name="settings-outline" size={22} color={colors.accentInk} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.body}>Settings</Text>
-        <Text style={styles.note}>Day or night look, backups, club sync, export</Text>
-      </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-    </PressableScale>
-  );
-  const myCricketLabel = (
-    <SectionLabel
-      flush={wide}
-      right={byEmail && !prefs.me?.[account] ? <Text style={styles.note}>Linked by your email</Text> : undefined}
-    >
-      My cricket
-    </SectionLabel>
-  );
-  const heroStats: [string, number][] = [
-    ['Matches', career?.matches ?? 0],
-    ['Runs', career?.batting.runs ?? 0],
-    ['Wickets', career?.bowling.wickets ?? 0],
-    ['Won', career?.history.filter((h) => h.won === true).length ?? 0],
-  ];
-  const photoBadge = photoOwner ? (
-    <PressableScale accessibilityLabel={myPhoto ? 'Change my photo' : 'Add my photo'} onPress={() => void changePhoto()} scaleTo={0.9} style={styles.camera}>
-      <Ionicons name="camera" size={15} color={colors.onAccent} />
-    </PressableScale>
-  ) : null;
-  // The player card: photo, name, side, role, form, and the four numbers that matter.
+  const linked = byEmail && !prefs.me?.[account];
+  const won = career?.history.filter((h) => h.won === true).length ?? 0;
+
+  // The top of the page, on the flood: me standing there (or my initials in a glass ring), the name huge, a few facts as pills, my runs as
+  // the one big number, then the photo buttons.
   const heroCard = (
-    <View style={[styles.hero, wide && styles.heroWide]}>
-      <LinearGradient colors={side.hero} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-      <PitchStripes tint="255,255,255" />
-      <OvalGround opacity={0.08} />
-      <View style={styles.heroTopRow}>
-        <View>
-          <Avatar photo={myPhoto ?? sync.user?.photo} name={me ?? ''} size={desk ? 104 : 88} />
-          {photoBadge}
+    <View style={styles.heroBare}>
+      <View style={[styles.who, wide && { flexDirection: 'row', alignItems: 'center', gap: space.xl }]}>
+        <View style={{ alignSelf: 'flex-start' }}>
+          <PlayerFigure
+            photo={myPhoto ?? sync.user?.photo}
+            width={desk ? 190 : 150}
+            height={desk ? 220 : 176}
+            fallback={
+              <Glass tone="onColor" style={[styles.ring, desk && styles.ringDesk]}>
+                <Avatar photo={myPhoto ?? sync.user?.photo} name={me ?? ''} size={desk ? 152 : 120} />
+              </Glass>
+            }
+          />
+          {photoOwner ? (
+            <PressableScale accessibilityLabel={myPhoto ? 'Change my photo' : 'Add my photo'} onPress={() => void changePhoto()} scaleTo={0.9} style={styles.camera}>
+              <Icon name="camera" size={16} color="#000000" />
+            </PressableScale>
+          ) : null}
         </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-          <View style={styles.teamRow}>
-            {career?.team ? <TeamCrest name={career.team} size={22} /> : null}
-            <Text style={[styles.heroTeam, tone && { color: side.accent }]} numberOfLines={1}>{career?.team ?? 'Squad'}</Text>
-          </View>
-          <Text style={[styles.heroName, wide && styles.heroNameWide]} numberOfLines={2}>
+        <View style={{ gap: space.md, flexShrink: 1 }}>
+          <Text style={[styles.heroName, wide && styles.heroNameWide]} numberOfLines={2} accessibilityRole="header">
             {me}
           </Text>
-          <View style={styles.teamRow}>
-            {player?.keeper ? (
-              <View style={styles.rolePill}>
-                <Ionicons name="hand-left-outline" size={12} color={hero.text} />
-                <Text style={styles.rolePillText}>{player.keeper === true ? 'Wicketkeeper' : 'Sometimes keeps'}</Text>
+          <View style={styles.pills}>
+            {career?.team ? (
+              <View style={styles.teamPill}>
+                <TeamCrest name={career.team} size={18} />
+                <Text style={styles.teamPillText} numberOfLines={1}>
+                  {career.team}
+                </Text>
               </View>
             ) : null}
-            {rated?.form != null && (
-              <View style={[styles.formPill, rated.form >= 8 && { backgroundColor: tone ? side.accent : hero.accent }]}>
-                <Ionicons name="flame" size={12} color={rated.form >= 8 ? side.onAccent : hero.text} />
-                <Text style={[styles.formText, rated.form >= 8 && { color: side.onAccent }]}>Form {rated.form.toFixed(1)}</Text>
-              </View>
-            )}
+            {rated?.form != null && <MetaPill onTint icon="flame" label={`Form ${rated.form.toFixed(1)}`} />}
+            {player?.keeper ? <MetaPill onTint icon="hand-left-outline" label={player.keeper === true ? 'Wicketkeeper' : 'Sometimes keeps'} /> : null}
+            {linked ? <MetaPill onTint icon="link-outline" label="Linked by your email" /> : null}
           </View>
         </View>
       </View>
-      <View style={styles.photoRow}>
-        {photoOwner ? (
-          <>
-            <PressableScale accessibilityLabel={myPhoto ? 'Change my photo' : 'Add my photo'} onPress={() => void changePhoto()} style={styles.photoBtn}>
-              <Ionicons name="camera-outline" size={16} color={hero.text} />
-              <Text style={styles.photoBtnText}>{myPhoto ? 'Change photo' : 'Add photo'}</Text>
-            </PressableScale>
-            {myPhoto ? (
-              <PressableScale accessibilityLabel="Remove my photo" onPress={() => void changePhoto(true)} style={styles.photoBtn}>
-                <Ionicons name="close-outline" size={16} color={hero.text} />
-                <Text style={styles.photoBtnText}>Remove</Text>
-              </PressableScale>
-            ) : null}
-          </>
-        ) : Boolean(me && sync.user) ? (
-          <Text style={styles.heroNote}>To set your photo, ask the admin to add {account} to your name in The squad.</Text>
-        ) : null}
+      <View accessibilityLabel={`${career?.batting.runs ?? 0} runs`}>
+        <View style={styles.figRow}>
+          <Text style={[styles.heroFig, wide && styles.heroFigWide]}>{(career?.batting.runs ?? 0).toLocaleString()}</Text>
+          <Text style={styles.heroFigUnit}>runs</Text>
+        </View>
       </View>
-      <View style={styles.heroStats}>
-        {heroStats.map(([label, value], i) => (
-          <View key={label} style={styles.heroStat}>
-            <CountUp value={value} delay={200 + i * 120} style={[styles.heroValue, wide && styles.heroValueWide]} />
-            <Text style={styles.heroLabel}>{label}</Text>
+      <Glass tone="onColor" style={[styles.heroGlass, wide && { maxWidth: 560 }]}>
+        <StatRow
+          onTint
+          size={24}
+          items={[
+            { value: (career?.matches ?? 0).toLocaleString(), label: 'Matches' },
+            { value: (career?.bowling.wickets ?? 0).toLocaleString(), label: 'Wickets' },
+            { value: won.toLocaleString(), label: 'Won' },
+          ]}
+        />
+      </Glass>
+      {photoOwner ? (
+        <View style={[styles.photoRow, wide && { maxWidth: 560 }]}>
+          <PressableScale accessibilityLabel={myPhoto ? 'Change my photo' : 'Add my photo'} onPress={() => void changePhoto()} wrapStyle={{ flex: 1 }} style={styles.heroGo}>
+            <Icon name="camera-outline" size={18} color="#000000" />
+            <Text style={styles.heroGoText}>{myPhoto ? 'Change photo' : 'Add photo'}</Text>
+          </PressableScale>
+          {myPhoto ? (
+            <PressableScale accessibilityLabel="Remove my photo" onPress={() => void changePhoto(true)} scaleTo={0.94}>
+              <Glass tone="onColor" style={styles.glassPill}>
+                <Icon name="close-outline" size={18} color="#FFFFFF" />
+                <Text style={styles.glassPillText}>Remove</Text>
+              </Glass>
+            </PressableScale>
+          ) : null}
+        </View>
+      ) : Boolean(me && sync.user) ? (
+        <Text style={styles.heroNote}>To set your photo, ask the admin to add {account} to your name in The squad.</Text>
+      ) : null}
+    </View>
+  );
+
+  // My numbers as a bento: the average tall with a bar for each recent innings, strike rate and best beside it, the
+  // bowling and catches across under them.
+  const innings = (career?.history ?? []).filter((h) => h.bat).slice(0, 8).reverse();
+  const average = career ? battingAverage(career) : null;
+  const peak = Math.max(1, ...innings.map((h) => h.bat!.runs), average ?? 0);
+  const tiles = career && (
+    <View style={styles.bento}>
+      <View style={styles.bentoRow}>
+        <View style={[styles.tile, styles.tileTall]}>
+          <View style={styles.tileHead}>
+            <Icon name="cricket" size={15} color={side.ink} />
+            <Text style={styles.tileLabel}>Average</Text>
+          </View>
+          <Text style={[styles.tileHuge, desk && { fontSize: 64, lineHeight: 70 }]} numberOfLines={1} adjustsFontSizeToFit>
+            {fmt(average)}
+          </Text>
+          <Text style={styles.tileFoot}>runs per dismissal</Text>
+          {/* A capsule for each recent innings in my side's colour (a fifty gold, a duck red) and my average as a dashed
+              rule, like the Runs tile on Home. */}
+          {innings.length > 1 && (
+            <View style={styles.spark} accessibilityLabel={`Runs in my last ${innings.length} innings: ${innings.map((h) => h.bat!.runs).join(', ')}`}>
+              {innings.map((h) => {
+                const runs = h.bat!.runs;
+                const col = runs >= 50 ? colors.gold : runs === 0 && !h.bat!.notOut ? colors.danger : side.accent;
+                return <View key={h.matchId} style={[styles.sparkBar, { height: `${Math.max(8, (runs / peak) * 100)}%`, backgroundColor: col }]} />;
+              })}
+            </View>
+          )}
+        </View>
+        <View style={styles.bentoCol}>
+          <View style={styles.tile}>
+            <Text style={styles.tileLabel}>Strike rate</Text>
+            <Text style={styles.tileBig}>{fmt(strikeRate(career), 0)}</Text>
+            <Text style={styles.tileFoot}>runs per 100 balls</Text>
+          </View>
+          <View style={styles.tile}>
+            <Text style={styles.tileLabel}>Highest</Text>
+            <Text style={styles.tileBig}>
+              {career.batting.highest}
+              {career.batting.highestNotOut ? '*' : ''}
+            </Text>
+            <Text style={styles.tileFoot}>runs</Text>
+          </View>
+        </View>
+      </View>
+      <View style={[styles.tile, styles.tileWide]}>
+        {[
+          ['Best bowling', bestFigures(career), 'wickets/runs', colors.danger],
+          ['Economy', fmt(economy(career), 2), 'runs an over', colors.text],
+          ['Catches', String(career.fielding.catches), 'taken', colors.text],
+        ].map(([label, value, unit, col], i) => (
+          <View key={label} style={[{ flex: 1, minWidth: 0, gap: 2 }, i > 0 && styles.tileSplit]} accessibilityLabel={`${label}: ${value} ${unit}`}>
+            <Text style={styles.tileLabel} numberOfLines={1}>
+              {label}
+            </Text>
+            <Text style={[styles.tileMid, { color: col }]} numberOfLines={1} adjustsFontSizeToFit>
+              {value}
+            </Text>
+            <Text style={styles.tileFoot} numberOfLines={1}>
+              {unit}
+            </Text>
           </View>
         ))}
       </View>
     </View>
   );
   const ratingsCard = career && rated && rated.history.length > 0 && (
-    <Card style={{ gap: space.sm }}>
-      <Text style={styles.label}>Match ratings · newest first</Text>
-      <RatingChips history={rated.history} />
-    </Card>
-  );
-  const tiles = career && (
-    <View style={styles.tiles}>
-      {[
-        ['Highest', `${career.batting.highest}${career.batting.highestNotOut ? '*' : ''}`, 'runs'],
-        ['Average', fmt(battingAverage(career)), 'runs per dismissal'],
-        ['Strike rate', fmt(strikeRate(career), 0), 'runs per 100 balls'],
-        ['Best bowling', bestFigures(career), 'wickets/runs'],
-        ['Economy', fmt(economy(career), 2), 'runs an over'],
-        ['Catches', String(career.fielding.catches), 'taken'],
-      ].map(([label, value, unit]) => (
-        <View key={label} style={[styles.tile, tone && { backgroundColor: tone.card, borderColor: tone.line }]}>
-          <Text style={[styles.tileValue, desk && styles.tileValueDesk]}>{value}</Text>
-          <Text style={styles.tileLabel}>{label}</Text>
-          <Text style={styles.tileUnit}>{unit}</Text>
-        </View>
-      ))}
+    <View>
+      <SectionLabel sub="newest first">Match ratings</SectionLabel>
+      <Card style={{ borderRadius: 22 }}>
+        <RatingChips history={rated.history} />
+      </Card>
     </View>
   );
   const careerBody = career ? (
     <>
+      <View>
+        <SectionLabel flush={wide} sub="at a glance">
+          My numbers
+        </SectionLabel>
+        {tiles}
+      </View>
       {ratingsCard}
-      {tiles}
-      <BigHits hits={hits} first={(me ?? '').split(' ')[0]} limit={3} />
-      <Button icon="podium-outline" label="My full player page" onPress={() => router.push({ pathname: '/player/[key]', params: { key: career.key } })} />
+      <View>
+        <BigHits hits={hits} first={(me ?? '').split(' ')[0]} limit={3} />
+      </View>
+      <Button icon="podium-outline" label="My full player page" onPress={() => router.push({ pathname: '/player/[key]', params: { key: career.key } })} style={{ marginTop: space.lg }} />
     </>
   ) : (
-    <Card>
-      <Text style={styles.note}>No matches yet. Your numbers, ratings and form fill in after your first match.</Text>
-    </Card>
+    <View>
+      <SectionLabel flush={wide} sub="at a glance">
+        My numbers
+      </SectionLabel>
+      <Card style={{ borderRadius: 22 }}>
+        <Text style={styles.note}>Your numbers start after your first match.</Text>
+      </Card>
+    </View>
   );
-  // First run: say who you are with one tap.
-  const picker = (
-    <View style={styles.firstRun}>
-      <LinearGradient colors={gradients.hero} style={StyleSheet.absoluteFill} />
-      <OvalGround opacity={0.08} />
-      <Text style={styles.heroTeam}>Welcome</Text>
-      <Text style={styles.pickTitle}>Who are you?</Text>
-      <Text style={styles.heroNote}>Tap your name to see your own form, ratings and numbers here. It’s kept on this phone.</Text>
+
+  // First run: say who you are with one tap. The welcome on the flood, the squad to pick from under it.
+  const pickerHero = (
+    <View style={styles.heroBare}>
+      <BigTitle onTint title="Welcome" sub="Who are you?" />
+      <Text style={styles.heroNote}>Tap your name.</Text>
       {guess && (
-        <Button icon="checkmark" label={`Yes, I’m ${guess.name}`} onPress={() => choose(guess.name)} />
+        <PressableScale accessibilityLabel={`Yes, I’m ${guess.name}`} onPress={() => choose(guess.name)} style={styles.heroGo}>
+          <Icon name="checkmark" size={18} color="#000000" />
+          <Text style={styles.heroGoText} numberOfLines={1}>
+            Yes, I’m {guess.name}
+          </Text>
+        </PressableScale>
       )}
+    </View>
+  );
+  const picker = (
+    <View>
+      <SectionLabel sub={`${others.length} players`}>The squad</SectionLabel>
       <View style={styles.search}>
-        <Ionicons name="search" size={16} color={colors.muted} />
+        <Icon name="search" size={16} color={colors.muted} />
         <TextInput value={query} onChangeText={setQuery} placeholder="Search the squad" placeholderTextColor={colors.faint} accessibilityLabel="Search the squad" style={styles.searchInput} />
       </View>
       <View style={styles.wrap}>
         {shown.map((p) => (
           <PressableScale key={p.id} accessibilityLabel={p.name} onPress={() => choose(p.name)} scaleTo={0.94} style={styles.nameChip}>
-            <Avatar photo={photoFor(photos, p.name)} name={p.name} size={28} />
+            <Avatar photo={photoFor(photos, p.name)} name={p.name} size={30} />
             <Text style={styles.nameChipText}>{p.name}</Text>
           </PressableScale>
         ))}
-        {!shown.length && <Text style={styles.heroNote}>No one in the squad matches that.</Text>}
+        {!shown.length && <Text style={styles.note}>No one in the squad matches that.</Text>}
       </View>
     </View>
+  );
+
+  const accountBlock = (
+    <View>
+      <SectionLabel flush={wide && !me} sub="and club">
+        Account
+      </SectionLabel>
+      <View style={{ gap: space.md }}>
+        {waiting || null}
+        {accountCard}
+        {settingsRow}
+      </View>
+    </View>
+  );
+
+  const topBar = (
+    <View style={styles.topBar}>
+      <View style={styles.topRow}>
+        <Text style={styles.wordmark} accessibilityRole="header">
+          Me
+        </Text>
+        <GlassButton icon="settings-outline" label="Settings" onPress={openSettings} />
+      </View>
+      {me && career ? (
+        <View style={{ alignSelf: 'flex-start' }}>
+          <MetaPill onTint label={`${career.matches} match${career.matches === 1 ? '' : 'es'} this season`} />
+        </View>
+      ) : null}
+    </View>
+  );
+
+  const body: ReactNode = wide ? (
+    <Columns weights={[3, 2]} gap={space.lg}>
+      <View style={{ gap: space.md }}>{me ? careerBody : picker}</View>
+      <View style={{ gap: space.md }}>{accountBlock}</View>
+    </Columns>
+  ) : (
+    <>
+      {me ? careerBody : picker}
+      {accountBlock}
+    </>
   );
 
   const dockPad = wide ? insets.bottom + space.xxl : 130;
   return (
     <PageToneProvider value={tone}>
-    <Screen>
-      {wide ? (
-        <View style={{ paddingHorizontal: gutter, paddingTop: space.lg }}>
+      <Screen style={{ paddingTop: 0 }}>
+        <Animated.ScrollView
+          contentContainerStyle={{ paddingHorizontal: wide ? gutter : space.lg, paddingTop: insets.top + space.sm, paddingBottom: dockPad }}
+          keyboardShouldPersistTaps="handled"
+          scrollEventThrottle={16}
+          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: Platform.OS !== 'web' })}
+        >
+          <Flood motif="bandhani" tint={tint} height={insets.top + (me ? (wide ? 560 : 720) : 460)} />
           <Page>
-            <WideHead title="Me" right={<Button variant="ghost" icon="settings-outline" label="Settings" onPress={() => router.push('/settings')} />} />
+            {topBar}
+            {me ? heroCard : pickerHero}
+            {body}
           </Page>
-        </View>
-      ) : (
-        <View style={styles.header}>
-          <Text style={styles.title}>Me</Text>
-          <Chip icon="settings-outline" label="Settings" onPress={() => router.push('/settings')} />
-        </View>
-      )}
-      {wide ? (
-        <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: dockPad }}>
-          <Page>
-            <Stagger step={80}>
-              {[
-                me ? (
-                  <View key="h">
-                    {myCricketLabel}
-                    {heroCard}
-                  </View>
-                ) : (
-                  <View key="p">{picker}</View>
-                ),
-                <Columns key="c" weights={[3, 2]} gap={space.lg}>
-                  <View style={{ gap: space.md }}>
-                    {me ? (
-                      <View>
-                        <SectionLabel>My numbers</SectionLabel>
-                        <View style={{ gap: space.md }}>{careerBody}</View>
-                      </View>
-                    ) : null}
-                  </View>
-                  <View style={{ gap: space.md }}>
-                    <View>
-                      <SectionLabel>Account</SectionLabel>
-                      {accountCard}
-                    </View>
-                    {waiting}
-                    {settingsButton}
-                  </View>
-                </Columns>,
-              ]}
-            </Stagger>
-          </Page>
-        </ScrollView>
-      ) : (
-        <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: 0, paddingBottom: dockPad }}>
-          <Stagger step={80} style={{ gap: space.md }}>
-            {[
-              me ? <View key="h">{heroCard}</View> : <View key="p">{picker}</View>,
-              me ? <View key="m" style={{ gap: space.md }}>{myCricketLabel}{careerBody}</View> : <View key="e" />,
-              <View key="a"><SectionLabel>Account</SectionLabel>{accountCard}</View>,
-              <View key="w" style={{ gap: space.md }}>{waiting}{settingsButton}</View>,
-            ]}
-          </Stagger>
-        </ScrollView>
-      )}
-    </Screen>
+        </Animated.ScrollView>
+        <ScrollEdgeBar y={scrollY} from={me ? 260 : 120} title={me ?? 'Me'} right={<IconButton icon="settings-outline" label="Settings" onPress={openSettings} />} />
+        {toast.element}
+      </Screen>
     </PageToneProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingVertical: space.sm },
-  title: { fontFamily: font.posterBlack, fontSize: 38, lineHeight: 42, color: colors.text, letterSpacing: -1.4 },
-  note: { color: colors.muted, fontSize: 13, fontFamily: font.regular, lineHeight: 19 },
-  body: { color: colors.text, fontSize: 15, fontFamily: font.semibold },
-  label: { ...type.label, color: colors.muted },
-  waiting: { gap: space.sm, borderColor: colors.gold },
+  note: { color: colors.muted, fontSize: 13, ...font.regular, lineHeight: 18 },
+  body: { color: colors.text, fontSize: 15, ...font.semibold },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   account: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  accountName: { color: colors.text, fontSize: 17, fontFamily: font.bold },
-  settingsCard: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderHi, ...edge },
-  settingsIcon: { width: 44, height: 44, borderRadius: radius.sm, backgroundColor: colors.accentDim, alignItems: 'center', justifyContent: 'center' },
-  hero: { borderRadius: radius.xl, padding: space.xl, overflow: 'hidden', gap: space.md, borderWidth: 1, borderColor: colors.borderHi },
-  heroWide: { padding: space.xxl, marginBottom: space.sm },
-  heroTopRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
-  camera: { position: 'absolute', right: -2, bottom: -2, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#0D2418' },
-  teamRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  heroTeam: { color: hero.muted, fontSize: 12, fontFamily: font.bold, letterSpacing: 1, textTransform: 'uppercase' },
-  heroName: { color: hero.text, fontSize: 30, lineHeight: 34, fontFamily: font.posterBlack, letterSpacing: -0.8 },
-  heroNameWide: { fontSize: 44, lineHeight: 48, letterSpacing: -1.4 },
-  rolePill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: hero.ink(0.12) },
-  rolePillText: { color: hero.text, fontSize: 12, fontFamily: font.bold },
-  formPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: hero.ink(0.12) },
-  formText: { color: hero.text, fontSize: 12, fontFamily: font.heavy },
-  photoRow: { flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' },
-  photoBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: hero.ink(0.12), borderWidth: 1, borderColor: hero.ink(0.18) },
-  photoBtnText: { color: hero.text, fontSize: 13, fontFamily: font.bold },
-  heroNote: { color: hero.muted, fontSize: 13, fontFamily: font.regular, lineHeight: 19 },
-  heroStats: { flexDirection: 'row', marginTop: space.sm, paddingTop: space.md, borderTopWidth: 1, borderTopColor: hero.ink(0.12) },
-  heroStat: { flex: 1 },
-  heroValue: { color: hero.text, fontSize: 28, fontFamily: font.posterBlack, ...type.num },
-  heroValueWide: { fontSize: 38 },
-  heroLabel: { color: hero.muted, fontSize: 11, fontFamily: font.semibold, textTransform: 'uppercase', letterSpacing: 0.6 },
-  firstRun: { borderRadius: radius.xl, padding: space.xl, overflow: 'hidden', gap: space.md, borderWidth: 1, borderColor: colors.borderHi },
-  pickTitle: { color: hero.text, fontSize: 36, lineHeight: 40, fontFamily: font.posterBlack, letterSpacing: -1 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 46, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: hero.inset, borderWidth: 1, borderColor: hero.ink(0.14) },
-  searchInput: { flex: 1, color: hero.text, fontSize: 15, fontFamily: font.regular, height: 44 },
-  nameChip: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingLeft: 10, paddingRight: space.lg, borderRadius: radius.pill, backgroundColor: hero.ink(0.1), borderWidth: 1, borderColor: hero.ink(0.16) },
-  nameChipText: { color: hero.text, fontSize: 15, fontFamily: font.bold },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  tile: { width: '31.5%', flexGrow: 1, backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.md, ...edge },
-  tileValue: { color: colors.text, fontSize: 22, fontFamily: font.posterBlack, ...type.num },
-  tileValueDesk: { fontSize: 26 },
-  tileLabel: { color: colors.text, fontSize: 12, fontFamily: font.semibold, marginTop: 2 },
-  tileUnit: { color: colors.faint, fontSize: 11, fontFamily: font.regular },
+  accountName: { color: colors.text, fontSize: 17, ...font.semibold },
+  rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  settingsRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderRadius: 22, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 64 },
+  rowIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.inset, alignItems: 'center', justifyContent: 'center' },
+  rowTitle: { color: colors.text, fontSize: 17, ...font.semibold },
+  waiting: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 56, paddingVertical: 6, paddingLeft: space.md, paddingRight: 6, borderRadius: 22, backgroundColor: colors.goldDim },
+  waitingIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  waitingButton: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: space.lg, borderRadius: radius.pill, backgroundColor: colors.text },
+  waitingButtonText: { color: colors.bg, fontSize: 15, ...font.semibold },
+
+  // On the flood: white type on my side's colour.
+  topBar: { gap: space.sm, marginBottom: space.xl },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  wordmark: { color: '#FFFFFF', fontSize: 28, ...font.heavy, letterSpacing: -0.8 },
+  glassPill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 56, paddingHorizontal: space.xl, borderRadius: 28 },
+  glassPillText: { color: '#FFFFFF', fontSize: 17, ...font.semibold },
+  heroBare: { gap: space.xl, paddingBottom: space.sm },
+  who: { gap: space.lg },
+  ring: { width: 136, height: 136, borderRadius: 68, alignItems: 'center', justifyContent: 'center' },
+  ringDesk: { width: 172, height: 172, borderRadius: 86 },
+  camera: { position: 'absolute', right: 2, bottom: 2, width: 38, height: 38, borderRadius: 19, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', boxShadow: '0px 4px 14px rgba(0,0,0,0.25)' },
+  heroName: { color: '#FFFFFF', fontSize: 44, lineHeight: 48, ...font.heavy, letterSpacing: -1.6 },
+  heroNameWide: { fontSize: 60, lineHeight: 64, letterSpacing: -2.4 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  teamPill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 26, paddingLeft: 4, paddingRight: 10, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.2)', maxWidth: 220 },
+  teamPillText: { color: '#FFFFFF', fontSize: 12, ...font.semibold, flexShrink: 1 },
+  figRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm, marginTop: -space.md },
+  heroFig: { color: '#FFFFFF', fontSize: 104, lineHeight: 108, ...font.heavy, letterSpacing: -4.5, ...type.num },
+  heroFigWide: { fontSize: 120, lineHeight: 124, letterSpacing: -5 },
+  heroFigUnit: { color: 'rgba(255,255,255,0.7)', fontSize: 24, ...font.heavy, letterSpacing: -0.5, marginBottom: 18 },
+  heroGlass: { borderRadius: 22, padding: space.lg, marginTop: -space.sm },
+  heroNote: { color: 'rgba(255,255,255,0.82)', fontSize: 15, ...font.medium, lineHeight: 21, maxWidth: 420 },
+  photoRow: { flexDirection: 'row', gap: space.sm, alignItems: 'center' },
+  heroGo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 56, paddingHorizontal: space.xl, borderRadius: radius.pill, backgroundColor: '#FFFFFF', boxShadow: '0px 10px 30px rgba(0,0,0,0.25)' },
+  heroGoText: { color: '#000000', ...font.semibold, fontSize: 17 },
+
+  // The squad to pick from, on the page.
+  search: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 44, paddingHorizontal: space.md, borderRadius: radius.md, backgroundColor: colors.surface, marginBottom: space.md },
+  searchInput: { flex: 1, color: colors.text, fontSize: 17, ...font.regular, height: 44 },
+  nameChip: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingLeft: 9, paddingRight: space.lg, borderRadius: radius.pill, backgroundColor: colors.surface },
+  nameChipText: { color: colors.text, fontSize: 15, ...font.semibold },
+
+  // Bento, as on Home.
+  bento: { gap: space.sm },
+  bentoRow: { flexDirection: 'row', gap: space.sm },
+  bentoCol: { flex: 1, gap: space.sm },
+  tile: { backgroundColor: colors.surface, borderRadius: 24, padding: space.lg, gap: 4, justifyContent: 'center' },
+  tileTall: { flex: 1.2, minHeight: 232, justifyContent: 'flex-start' },
+  tileWide: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  tileSplit: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border, paddingLeft: space.md },
+  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  tileLabel: { color: colors.muted, fontSize: 13, ...font.semibold },
+  tileHuge: { color: colors.text, fontSize: 56, lineHeight: 62, ...font.heavy, letterSpacing: -2.2, ...type.num, marginTop: 4 },
+  tileBig: { color: colors.text, fontSize: 32, lineHeight: 38, ...font.heavy, letterSpacing: -1, ...type.num },
+  tileMid: { color: colors.text, fontSize: 26, lineHeight: 32, ...font.heavy, letterSpacing: -0.8, ...type.num },
+  tileFoot: { color: colors.faint, fontSize: 12, ...font.medium },
+  spark: { flex: 1, minHeight: 56, flexDirection: 'row', alignItems: 'flex-end', gap: 3, marginTop: space.md },
+  sparkBar: { flex: 1, borderRadius: 999, minWidth: 4 },
 });

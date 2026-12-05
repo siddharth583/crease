@@ -1,9 +1,9 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../../components/Icon.tsx';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Card, Chip, IconButton, PressableScale, Screen, SectionLabel, Segmented, tap, WideHead } from '../../components/ui.tsx';
+import { BigTitle, Button, Card, Chip, IconButton, PressableScale, Screen, SectionLabel, Segmented, tap, WideHead } from '../../components/ui.tsx';
 import { NameSuggestions } from '../../components/NameSuggestions.tsx';
 import { Columns, Page, useLayout } from '../../components/layout.tsx';
 import { auctionState, DEFAULT_BASES, money, moneyShort, newAuction, reserveFor, type AuctionSettings } from '../../engine/auction.ts';
@@ -13,10 +13,10 @@ import { isPlaceholder } from '../../engine/stats.ts';
 import { newId, useMatches } from '../../store/matches.tsx';
 import { useSquad } from '../../store/squad.ts';
 import { LinearGradient } from 'expo-linear-gradient';
-import { OvalGround } from '../../components/cricket.tsx';
-import { CountUp, Rise, Sheen } from '../../components/motion.tsx';
+import { Glass } from '../../components/Glass.tsx';
+import { CountUp, Rise } from '../../components/motion.tsx';
 import { TeamCrest } from '../../components/TeamCrest.tsx';
-import { colors, edge, font, gradients, hero, radius, space, type } from '../../theme.ts';
+import { colors, edge, font, radius, space, type } from '../../theme.ts';
 
 const first = (name: string) => name.trim().split(/\s+/)[0];
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -167,29 +167,32 @@ export default function NewAuction() {
           <Page>
           {!wide && (
             <>
-              <Text style={styles.title}>The auction</Text>
+              <BigTitle title="The auction" sub="Two captains, one wallet each" />
               <Text style={styles.lead}>{lead}</Text>
             </>
           )}
 
           <Rise>
             <View style={styles.hero}>
-              <LinearGradient pointerEvents="none" colors={gradients.hero} style={StyleSheet.absoluteFill} />
-              <OvalGround opacity={0.09} />
-              <Sheen />
-              <Text style={styles.heroKicker}>LIVE AUCTION · {today.length} PLAYERS</Text>
+              {/* The auction room in gold: the gavel's colour, white type on it. */}
+              <LinearGradient pointerEvents="none" colors={['#F0A81E', '#B4510C']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+              <Text style={styles.heroKicker}>Live auction · {today.length} players</Text>
               <View style={styles.heroRow}>
                 <View style={styles.heroSide}>
-                  <TeamCrest name={teamName(0)} size={50} />
+                  <Glass tone="onColor" style={styles.heroDisc}>
+                    <TeamCrest name={teamName(0)} size={52} />
+                  </Glass>
                   <Text style={styles.heroName} numberOfLines={1}>{teamName(0)}</Text>
                 </View>
                 <View style={styles.heroMid}>
-                  <Ionicons name="hammer" size={22} color={hero.gold} />
+                  <Icon name="hammer" size={22} color="#FFFFFF" />
                   <CountUp value={settings.purse} format={moneyShort} duration={500} style={styles.heroPurse} />
                   <Text style={styles.heroSub}>each</Text>
                 </View>
                 <View style={styles.heroSide}>
-                  <TeamCrest name={teamName(1)} size={50} />
+                  <Glass tone="onColor" style={styles.heroDisc}>
+                    <TeamCrest name={teamName(1)} size={52} />
+                  </Glass>
                   <Text style={styles.heroName} numberOfLines={1}>{teamName(1)}</Text>
                 </View>
               </View>
@@ -207,7 +210,7 @@ export default function NewAuction() {
                   const s = auctionState(a);
                   return (
                     <PressableScale key={a.id} scaleTo={0.98} onPress={() => router.push({ pathname: '/auction/[id]', params: { id: a.id } })} style={styles.past}>
-                      <Ionicons name="hammer-outline" size={18} color={colors.accentInk} />
+                      <Icon name="hammer-outline" size={18} color={colors.accentInk} />
                       <Text style={styles.pastText} numberOfLines={1}>
                         <Text style={styles.pastStrong}>{a.sides[0].name}</Text> vs <Text style={styles.pastStrong}>{a.sides[1].name}</Text>
                       </Text>
@@ -219,7 +222,7 @@ export default function NewAuction() {
             </>
           )}
 
-          <SectionLabel right={<Text style={styles.count}>{today.length} playing · {perSide} a side</Text>}>Who’s playing today</SectionLabel>
+          <SectionLabel right={<Text style={styles.count}>{today.length} playing · {perSide} a side</Text>}>Playing today</SectionLabel>
           <Card style={{ gap: space.md }}>
             <View style={styles.chips}>
               {lastMatch && <Chip icon="refresh" label="Same as last match" onPress={sameAsLast} />}
@@ -293,7 +296,7 @@ export default function NewAuction() {
                 <BaseRow key={c} category={c} count={inCategory(c)} value={bases[c]} max={settings.purse} onChange={(v) => setBases({ ...bases, [c]: v })} />
               ))}
             </View>
-            <Text style={styles.help}>A player’s category is set on the squad screen. Bidding on them opens at its base price.</Text>
+            <Text style={styles.help}>Categories set the opening bid.</Text>
             <Text style={styles.question}>Each bid adds</Text>
             <Segmented value={step} onChange={setStep} options={(['500', '1000', '2000', '5000'] as const).map((v) => ({ value: v, label: `+${moneyShort(Number(v))}` }))} />
             <Text style={[styles.help, !affordable && { color: colors.danger }]}>
@@ -327,23 +330,24 @@ export default function NewAuction() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingVertical: space.sm },
-  title: { fontFamily: font.posterBlack, fontSize: 38, lineHeight: 42, color: colors.text, letterSpacing: -1.4 },
-  lead: { color: colors.muted, fontSize: 14, fontFamily: font.medium, marginTop: 4, lineHeight: 20 },
-  count: { color: colors.faint, fontSize: 12, fontFamily: font.medium, ...type.num },
-  hero: { borderRadius: radius.xl, padding: space.lg, overflow: 'hidden', marginTop: space.md, borderWidth: 1, borderColor: hero.line },
-  heroKicker: { ...type.label, color: hero.gold, fontSize: 10, letterSpacing: 2, textAlign: 'center' },
-  heroRow: { flexDirection: 'row', alignItems: 'center', marginTop: space.md },
-  heroSide: { flex: 1, alignItems: 'center', gap: 6 },
-  heroName: { color: hero.text, fontSize: 15, fontFamily: font.posterBlack, maxWidth: '100%' },
-  heroMid: { alignItems: 'center', minWidth: 90 },
-  heroPurse: { color: hero.text, fontSize: 24, fontFamily: font.posterBlack, ...type.num },
-  heroSub: { color: hero.muted, fontSize: 11, fontFamily: font.semibold },
+  title: { ...font.posterBlack, fontSize: 34, lineHeight: 42, color: colors.text },
+  lead: { color: colors.muted, fontSize: 15, ...font.medium, marginTop: 4, lineHeight: 20 },
+  count: { color: colors.faint, fontSize: 12, ...font.medium, ...type.num },
+  hero: { borderRadius: 28, padding: space.xl, overflow: 'hidden', marginTop: space.lg },
+  heroKicker: { color: 'rgba(255,255,255,0.85)', fontSize: 13, ...font.semibold, textAlign: 'center' },
+  heroRow: { flexDirection: 'row', alignItems: 'center', marginTop: space.lg },
+  heroSide: { flex: 1, alignItems: 'center', gap: 10 },
+  heroDisc: { width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center' },
+  heroName: { color: '#FFFFFF', fontSize: 16, ...font.heavy, letterSpacing: -0.3, maxWidth: '100%' },
+  heroMid: { alignItems: 'center', minWidth: 90, gap: 2 },
+  heroPurse: { color: '#FFFFFF', fontSize: 40, lineHeight: 44, letterSpacing: -1.5, ...font.heavy, ...type.num },
+  heroSub: { color: 'rgba(255,255,255,0.8)', fontSize: 13, ...font.semibold },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   guestRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   input: {
     color: colors.text,
     fontSize: 15,
-    fontFamily: font.medium,
+    ...font.medium,
     backgroundColor: colors.bg,
     borderRadius: radius.sm,
     borderWidth: 1,
@@ -351,14 +355,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     height: 44,
   },
-  question: { color: colors.muted, fontSize: 13, fontFamily: font.bold },
+  question: { color: colors.muted, fontSize: 13, ...font.bold },
   bases: { borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   baseRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm, paddingHorizontal: space.md, borderBottomWidth: 1, borderBottomColor: colors.border },
   catTag: { width: 52, height: 30, borderRadius: radius.sm, backgroundColor: colors.accentDim, alignItems: 'center', justifyContent: 'center' },
-  catTagText: { color: colors.accentInk, fontSize: 12, fontFamily: font.heavy, letterSpacing: 0.5 },
-  baseCount: { flex: 1, color: colors.muted, fontSize: 13, fontFamily: font.semibold },
-  baseValue: { minWidth: 72, textAlign: 'center', color: colors.text, fontSize: 18, fontFamily: font.posterBlack, ...type.num },
-  help: { color: colors.faint, fontSize: 12, fontFamily: font.regular, lineHeight: 17 },
+  catTagText: { color: colors.accentInk, fontSize: 12, ...font.heavy, letterSpacing: 0.5 },
+  baseCount: { flex: 1, color: colors.muted, fontSize: 13, ...font.semibold },
+  baseValue: { minWidth: 72, textAlign: 'center', color: colors.text, fontSize: 17, ...font.posterBlack, ...type.num },
+  help: { color: colors.faint, fontSize: 12, ...font.regular, lineHeight: 17 },
   past: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -371,12 +375,12 @@ const styles = StyleSheet.create({
     height: 52,
     ...edge,
   },
-  pastText: { flex: 1, color: colors.muted, fontSize: 14, fontFamily: font.medium },
-  pastStrong: { color: colors.text, fontFamily: font.bold },
-  pastMeta: { color: colors.faint, fontSize: 12, fontFamily: font.medium },
+  pastText: { flex: 1, color: colors.muted, fontSize: 15, ...font.medium },
+  pastStrong: { color: colors.text, ...font.bold },
+  pastMeta: { color: colors.faint, fontSize: 12, ...font.medium },
   footWide: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
-  footSummary: { flex: 1, minWidth: 0, color: colors.muted, fontSize: 15, fontFamily: font.medium },
-  footStrong: { color: colors.text, fontFamily: font.bold },
+  footSummary: { flex: 1, minWidth: 0, color: colors.muted, fontSize: 15, ...font.medium },
+  footStrong: { color: colors.text, ...font.bold },
   startWide: { width: 320 },
   footer: {
     position: 'absolute',

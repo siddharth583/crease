@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { mergeMatches } from '../engine/backup.ts';
+import { setUsualSides } from '../engine/stats.ts';
 import { DEFAULT_TEAMS, renameSides, renameTeam, TEAMS_REVISION } from '../engine/squad.ts';
 import type { Match, Team } from '../engine/types.ts';
 
@@ -79,6 +80,8 @@ export function MatchesProvider({ children }: { children: ReactNode }) {
   const [matches, setMatches] = useState<Match[]>([]);
   const [savedTeams, setSavedTeams] = useState<Team[]>([]);
   const [deletedIds, setDeletedIds] = useState<string[]>([]);
+  // Before anything below reads a career: a regular belongs to the side they're listed in.
+  setUsualSides(savedTeams);
   const latest = useRef(matches);
   // Whether each saved list may be saved over: not when it couldn't be read and couldn't be kept aside.
   const writable = useRef({ matches: false, teams: false });

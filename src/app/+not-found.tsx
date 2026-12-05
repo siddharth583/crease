@@ -7,7 +7,7 @@ export default function NotFound() {
     <StumpsScreen
       kicker="Bowled! Page not found"
       title="That page isn’t on the scorecard"
-      body="The link may be old or mistyped. Your matches are all still here."
+      body="Your matches are all still here."
       action="Go home"
       onAction={() => router.replace('/')}
     />

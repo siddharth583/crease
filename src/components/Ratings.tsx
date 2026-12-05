@@ -1,9 +1,9 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './Icon.tsx';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { MatchRating } from '../engine/ratings.ts';
 import { colors, font, radius, space, type } from '../theme.ts';
-import { GrowBar, PopIn } from './motion.tsx';
+import { PopIn } from './motion.tsx';
 import { PressableScale, usePageTone } from './ui.tsx';
 
 // A player's match ratings out of 10 and the form they make, the same on the squad list and the player's page.
@@ -36,9 +36,6 @@ export function RatingChips({ history, max = 8 }: { history: MatchRating[]; max?
               <Text style={[styles.chipText, m.rating >= 8 && { color: tone?.onAccent ?? colors.onAccent }]}>{m.rating.toFixed(1)}</Text>
             </View>
           </PopIn>
-          <View style={styles.meter}>
-            <GrowBar share={m.rating / 10} delay={200 + i * 60} trackStyle={styles.meterTrack} style={[styles.meterFill, m.rating >= 8 && { backgroundColor: colors.gold }, m.rating < 5 && { backgroundColor: colors.danger }]} />
-          </View>
           <Text style={styles.day} numberOfLines={1}>
             {day(m.date)}
           </Text>
@@ -74,7 +71,7 @@ export function MatchRatings({ history }: { history: MatchRating[] }) {
             >
               {isBest && (
                 <View style={styles.bestStar}>
-                  <Ionicons name="star" size={9} color={colors.onAccent} />
+                  <Icon name="star" size={9} color={colors.onAccent} />
                 </View>
               )}
               <Text style={[styles.tileValue, { color: inkOf(m.rating), fontSize: 20 }]}>{m.rating.toFixed(1)}</Text>
@@ -89,22 +86,19 @@ export function MatchRatings({ history }: { history: MatchRating[] }) {
 }
 
 const styles = StyleSheet.create({
-  row: { gap: space.sm, paddingTop: 7, paddingRight: space.xs },
+  row: { gap: space.sm, paddingTop: 8, paddingRight: space.xs },
   tile: { borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', gap: 2, borderWidth: 1.5, borderColor: 'transparent' },
   bestTile: { borderColor: colors.gold },
   bestStar: { position: 'absolute', top: -7, alignSelf: 'center', width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.gold },
-  tileValue: { fontFamily: font.posterBlack, ...type.num },
-  tileDay: { color: colors.muted, fontSize: 10, fontFamily: font.medium },
-  badge: { borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: colors.surfaceHi },
-  badgeText: { color: colors.text, fontSize: 10, fontFamily: font.heavy, letterSpacing: 0.3, ...type.num },
+  tileValue: { ...font.posterBlack, ...type.num },
+  tileDay: { color: colors.muted, fontSize: 11, ...font.medium },
+  badge: { borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1, backgroundColor: colors.surfaceHi },
+  badgeText: { color: colors.text, fontSize: 11, ...font.heavy, letterSpacing: 0.3, ...type.num },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  cell: { alignItems: 'center', gap: 3, width: 46 },
+  cell: { alignItems: 'center', gap: 4, width: 46 },
   chip: { width: 44, height: 32, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHi },
-  chipText: { fontFamily: font.posterBlack, fontSize: 15, color: colors.text, ...type.num },
-  meter: { width: 36 },
-  meterTrack: { height: 3, borderRadius: 2, backgroundColor: colors.surfaceHi, overflow: 'hidden' },
-  meterFill: { height: 3, borderRadius: 2, backgroundColor: colors.accent },
-  day: { color: colors.faint, fontSize: 10, fontFamily: font.medium },
+  chipText: { ...font.posterBlack, fontSize: 15, color: colors.text, ...type.num },
+  day: { color: colors.faint, fontSize: 11, ...font.medium },
   top: { backgroundColor: colors.accent },
   good: { backgroundColor: colors.cyanDim },
   poor: { backgroundColor: colors.dangerDim },

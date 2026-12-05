@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './Icon.tsx';
 import { useEffect, useRef } from 'react';
 import { Animated, Platform, StyleSheet, View } from 'react-native';
 import type { Rating } from '../engine/squad.ts';
@@ -22,7 +22,7 @@ function Star({ on, size }: { on: boolean; size: number }) {
   }, [on, s, still]);
   return (
     <Animated.View style={{ transform: [{ scale: s }] }}>
-      <Ionicons name={on ? 'star' : 'star-outline'} size={size} color={on ? colors.gold : colors.faint} />
+      <Icon name={on ? 'star' : 'star-outline'} size={size} color={on ? colors.gold : colors.faint} />
     </Animated.View>
   );
 }

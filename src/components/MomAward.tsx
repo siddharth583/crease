@@ -1,14 +1,13 @@
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { Icon } from './Icon.tsx';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { photoFor } from '../engine/photos.ts';
 import { displayName } from '../engine/stats.ts';
 import { usePhotos } from '../store/sync.tsx';
-import { font, hero, radius, space, teamTheme, type } from '../theme.ts';
+import { colors, font, hero, isDay, radius, space, type } from '../theme.ts';
 import { Jersey } from './cricket.tsx';
-import { css, PopIn, useReducedMotion } from './motion.tsx';
+import { PopIn } from './motion.tsx';
 import { PressableScale } from './ui.tsx';
 import { useLayout } from './layout.tsx';
 import { crestOf, TeamCrest } from './TeamCrest.tsx';
@@ -17,9 +16,8 @@ import { crestOf, TeamCrest } from './TeamCrest.tsx';
 // on the ground at night, the award's name engraved above, their name large, and what they did as labelled chips.
 // Used on the full-time screen and at the top of the scorecard.
 
-const BRASS = '#E3BE72';
-const BRASS_HI = '#F6DFA6';
-const native = Platform.OS !== 'web';
+const BRASS = colors.gold;
+const BRASS_HI = colors.gold;
 
 /** A photo with its background: the edges and the shoulders melt away, leaving the face and the player. */
 const PHOTO_MASK = 'radial-gradient(ellipse 50% 52% at 50% 40%, #000 58%, rgba(0,0,0,0.6) 74%, transparent 100%)';
@@ -133,27 +131,15 @@ function parts(summary: string): { icon: 'cricket' | 'baseball' | 'hand-back-rig
     );
 }
 
-const TURN = css({ '0%': { transform: 'rotate(0deg)' }, '100%': { transform: 'rotate(360deg)' } }, 40000, 'linear');
-
-/** Slowly turning rays of brass light behind the player. */
+/** Rays of brass light behind the player. */
 function Rays({ size }: { size: number }) {
-  const still = useReducedMotion();
-  const turn = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    // The rays hold still: the slow turn was decoration.
-    if (still || !native || true) return;
-    const loop = Animated.loop(Animated.timing(turn, { toValue: 1, duration: 40000, easing: Easing.linear, useNativeDriver: native }));
-    loop.start();
-    return () => loop.stop();
-  }, [still, turn]);
-  const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   const rays = Array.from({ length: 18 }, (_, i) => {
     const a = (i / 18) * Math.PI * 2;
     const b = a + Math.PI / 36;
     return `M50 50 L${50 + 60 * Math.cos(a)} ${50 + 60 * Math.sin(a)} L${50 + 60 * Math.cos(b)} ${50 + 60 * Math.sin(b)} Z`;
   });
   return (
-    <Animated.View pointerEvents="none" style={[{ position: 'absolute', width: size, height: size }, null]}>
+    <View pointerEvents="none" style={{ position: 'absolute', width: size, height: size }}>
       <Svg width={size} height={size} viewBox="0 0 100 100">
         <Defs>
           <RadialGradient id="mr" cx="50" cy="50" r="50" gradientUnits="userSpaceOnUse">
@@ -166,7 +152,7 @@ function Rays({ size }: { size: number }) {
         ))}
         <Rect x="0" y="0" width="100" height="100" fill="url(#mr)" opacity={0.35} />
       </Svg>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -192,7 +178,6 @@ export function MomAward({
   compact?: boolean;
 }) {
   const photo = photoFor(usePhotos(), name);
-  const side = teamTheme(team);
   const { wide } = useLayout();
   const figure = compact ? 128 : wide ? 156 : 112;
   const initials = displayName(name)
@@ -206,11 +191,11 @@ export function MomAward({
       {/* Frosted glass over whatever sits behind it (the match hero's ground), edged in brass: no backdrop of its own. */}
       <View style={s.frame}>
         <PressableScale scaleTo={0.98} disabled={disabled} dimWhenDisabled={false} onPress={onPress} accessibilityLabel={`Man of the Match: ${name}, ${summary}`} style={s.card}>
-          <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.14)', 'rgba(255,255,255,0.03)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          
           <View style={[s.eyebrow, { marginBottom: space.sm, minHeight: 28 }, action ? { paddingRight: 80 } : null]}>
-            <MaterialCommunityIcons name="star-four-points" size={11} color={BRASS} />
+            <Icon name="star-four-points" size={11} color={BRASS} />
             <Text style={s.eyebrowText}>Man of the Match</Text>
-            <MaterialCommunityIcons name="star-four-points" size={11} color={BRASS} />
+            <Icon name="star-four-points" size={11} color={BRASS} />
           </View>
           <View style={s.row}>
             {/* The player in a burst of light. */}
@@ -224,11 +209,11 @@ export function MomAward({
                 </View>
               )}
               <View style={s.medal}>
-                <MaterialCommunityIcons name="trophy" size={16} color="#2A1D05" />
+                <Icon name="trophy" size={16} color={isDay ? '#FFFFFF' : '#000000'} />
               </View>
             </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-              <Text style={[s.name, (compact || !wide) && { fontSize: 24, lineHeight: 27 }]} numberOfLines={2}>
+            <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
+              <Text style={[s.name, (compact || !wide) && { fontSize: 22, lineHeight: 27 }]} numberOfLines={2}>
                 {name}
               </Text>
               <View style={s.team}>
@@ -241,7 +226,7 @@ export function MomAward({
               <View style={s.chips}>
                 {parts(summary).map((p) => (
                   <View key={p.label + p.value} style={s.chip}>
-                    <MaterialCommunityIcons name={p.icon} size={13} color={BRASS} />
+                    <Icon name={p.icon} size={13} color={BRASS} />
                     <View>
                       <Text style={s.chipValue}>{p.value}</Text>
                       <Text style={s.chipLabel}>{p.label}</Text>
@@ -260,21 +245,21 @@ export function MomAward({
 }
 
 const s = StyleSheet.create({
-  frame: { borderRadius: radius.xl, borderWidth: 1, borderColor: 'rgba(227,190,114,0.45)', backgroundColor: 'rgba(10,22,15,0.28)', backdropFilter: 'blur(16px) saturate(140%)', WebkitBackdropFilter: 'blur(16px) saturate(140%)', boxShadow: 'inset 0px 1px 0px rgba(255,255,255,0.18), 0px 12px 32px rgba(0,0,0,0.25)', overflow: 'hidden' } as object,
+  frame: { borderRadius: radius.lg, backgroundColor: colors.surfaceHi, overflow: 'hidden' },
   card: { borderRadius: radius.xl, overflow: 'hidden', padding: space.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   stage: { alignItems: 'center', justifyContent: 'center' },
   fallback: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'flex-end' },
-  initials: { position: 'absolute', fontFamily: font.posterBlack, letterSpacing: -1 },
+  initials: { position: 'absolute', ...font.posterBlack },
   medal: { position: 'absolute', right: 6, bottom: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: BRASS, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: BRASS_HI, boxShadow: '0px 0px 14px rgba(246,223,166,0.6)' } as object,
-  eyebrow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  eyebrowText: { ...type.label, fontSize: 10, letterSpacing: 2, color: BRASS },
-  name: { color: hero.text, fontFamily: font.posterBlack, fontSize: 30, lineHeight: 33, letterSpacing: -1 },
-  team: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  teamText: { color: hero.muted, fontSize: 12, fontFamily: font.semibold, flexShrink: 1 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.sm, backgroundColor: 'rgba(227,190,114,0.10)', borderWidth: 1, borderColor: 'rgba(227,190,114,0.28)' },
-  chipValue: { color: hero.text, fontFamily: font.posterBlack, fontSize: 16, lineHeight: 18, ...type.num },
-  chipLabel: { color: BRASS, fontFamily: font.bold, fontSize: 9, letterSpacing: 0.8, textTransform: 'uppercase' },
+  eyebrow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  eyebrowText: { ...type.label, fontSize: 11, letterSpacing: 0, color: BRASS },
+  name: { color: hero.text, ...font.posterBlack, fontSize: 28, lineHeight: 33 },
+  team: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  teamText: { color: hero.muted, fontSize: 12, ...font.semibold, flexShrink: 1 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.sm, backgroundColor: colors.goldDim, borderWidth: 1, borderColor: 'rgba(227,190,114,0.28)' },
+  chipValue: { color: hero.text, ...font.posterBlack, fontSize: 16, lineHeight: 18, ...type.num },
+  chipLabel: { color: BRASS, ...font.bold, fontSize: 11, letterSpacing: 0 },
   action: { position: 'absolute', top: space.md + 2, right: space.md + 2 },
 });

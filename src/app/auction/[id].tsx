@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../../components/Icon.tsx';
 import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -6,14 +6,14 @@ import { Animated, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stars } from '../../components/Stars.tsx';
 import { Columns, Page, useLayout } from '../../components/layout.tsx';
-import { Button, Card, FadeIn, GhostWord, IconButton, PitchStripes, PopText, PressableScale, Screen, SectionLabel, tap, useToast, WideHead } from '../../components/ui.tsx';
+import { Button, Card, FadeIn, IconButton, PopText, PressableScale, Screen, SectionLabel, tap, useToast, WideHead } from '../../components/ui.tsx';
 import { TeamCrest, TeamWash } from '../../components/TeamCrest.tsx';
 import { auctionState, money, nextBid, passPlayer, rosterPlayer, sell, undoAuction, type Auction, type AuctionState } from '../../engine/auction.ts';
 import { CATEGORY_LABEL, categoryOf, overall, ROLE_LABEL } from '../../engine/squad.ts';
 import { careerStats, playerKey } from '../../engine/stats.ts';
 import { plural } from '../../engine/text.ts';
-import { Confetti, CountUp, PopIn, Pulse, Rise, Sheen, useReducedMotion } from '../../components/motion.tsx';
-import { OvalGround, SeamDivider } from '../../components/cricket.tsx';
+import { Confetti, CountUp, PopIn, Pulse } from '../../components/motion.tsx';
+import { SeamDivider } from '../../components/cricket.tsx';
 import { PlayerAvatar } from '../../components/Avatar.tsx';
 import { useMatches } from '../../store/matches.tsx';
 import { useSquad } from '../../store/squad.ts';
@@ -53,7 +53,7 @@ function SidePanel({ s, i, leading, total, size }: { s: AuctionState['sides'][nu
         </Text>
         {leading && <Pulse color={tint} />}
       </View>
-      <Text style={styles.purseLabel}>PURSE LEFT</Text>
+      <Text style={styles.purseLabel}>Purse left</Text>
       <CountUp value={s.left} format={money} style={styles.purse} duration={800} />
       <PurseBar fraction={total ? s.left / total : 0} color={tint} />
       {/* Two lines if it needs them: on a phone the max bid was cut off at the card's edge. */}
@@ -209,14 +209,11 @@ export default function AuctionScreen() {
           <View>
             <View style={[styles.lot, wide && { marginTop: 0, padding: space.xxl }]}>
               <LinearGradient pointerEvents="none" colors={gradients.hero} style={StyleSheet.absoluteFill} />
-              <OvalGround opacity={0.09} />
-              <PitchStripes opacity={0.05} tint="255,255,255" />
-              <Sheen />
               <View style={styles.lotTop}>
-                <Text style={styles.lotKicker}>LOT {lot} OF {a.order.length}</Text>
+                <Text style={styles.lotKicker}>Lot {lot} of {a.order.length}</Text>
                 {s.lastCall ? (
                   <View style={styles.lastCall}>
-                    <Text style={styles.lastCallText}>LAST CALL</Text>
+                    <Text style={styles.lastCallText}>Last call</Text>
                   </View>
                 ) : (
                   <Text style={styles.overall}>★ {overall(p).toFixed(1)} overall</Text>
@@ -320,13 +317,12 @@ export default function AuctionScreen() {
             {wide && sidesN}
             <View style={styles.doneHead}>
               <LinearGradient pointerEvents="none" colors={gradients.hero} style={StyleSheet.absoluteFill} />
-              <OvalGround opacity={0.1} />
               <Confetti count={30} height={420} />
               <PopIn style={styles.doneIcon}>
-                <Ionicons name="trophy" size={24} color={hero.gold} />
+                <Icon name="trophy" size={24} color={hero.gold} />
               </PopIn>
               <View style={{ flex: 1 }}>
-                <Text style={styles.doneKicker}>THE HAMMER’S DOWN</Text>
+                <Text style={styles.doneKicker}>The hammer’s down</Text>
                 <Text style={styles.doneText}>Auction done. Here are the teams.</Text>
               </View>
             </View>
@@ -376,11 +372,11 @@ export default function AuctionScreen() {
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingVertical: space.sm },
   footWide: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
-  footSummary: { flex: 1, minWidth: 0, color: colors.muted, fontSize: 15, fontFamily: font.medium },
-  footStrong: { color: colors.text, fontFamily: font.bold },
+  footSummary: { flex: 1, minWidth: 0, color: colors.muted, fontSize: 15, ...font.medium },
+  footStrong: { color: colors.text, ...font.bold },
   startWide: { width: 340 },
-  headerTitle: { color: colors.text, fontSize: 20, fontFamily: font.poster },
-  lead: { color: colors.muted, fontSize: 15, fontFamily: font.medium },
+  headerTitle: { color: colors.text, fontSize: 20, ...font.poster },
+  lead: { color: colors.muted, fontSize: 15, ...font.medium },
   sides: { flexDirection: 'row', gap: space.sm },
   side: {
     flex: 1,
@@ -394,54 +390,54 @@ const styles = StyleSheet.create({
     ...edge,
   },
   sideTitle: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  sideName: { color: hero.text, fontSize: 15, fontFamily: font.poster, flexShrink: 1 },
-  purseLabel: { ...type.label, fontSize: 9, color: hero.muted, marginTop: space.sm },
-  purseTrack: { height: 4, borderRadius: 2, backgroundColor: hero.ink(0.12), marginVertical: 6, overflow: 'hidden' },
+  sideName: { color: hero.text, fontSize: 15, ...font.poster, flexShrink: 1 },
+  purseLabel: { ...type.label, fontSize: 11, color: hero.muted, marginTop: space.sm },
+  purseTrack: { height: 4, borderRadius: 2, backgroundColor: hero.ink(0.12), marginVertical: 8, overflow: 'hidden' },
   purseFill: { height: 4, borderRadius: 2 },
-  lotKicker: { ...type.label, color: hero.gold, letterSpacing: 2 },
+  lotKicker: { ...type.label, color: hero.gold },
   lotBody: { flexDirection: 'row', alignItems: 'center', gap: space.lg, marginTop: space.md },
-  photoRing: { borderRadius: 60, borderWidth: 2, borderColor: hero.gold, padding: 3 },
-  bidWhy: { fontSize: 11, fontFamily: font.semibold, opacity: 0.8 },
-  purse: { fontFamily: font.posterBlack, fontSize: 28, lineHeight: 32, color: hero.text, ...type.num },
-  sideMeta: { color: hero.muted, fontSize: 11, fontFamily: font.semibold },
-  lot: { backgroundColor: HERO_BG, borderRadius: radius.xl, padding: space.xl, marginTop: space.md, overflow: 'hidden' },
+  photoRing: { borderRadius: 60, borderWidth: 2, borderColor: hero.gold, padding: 4 },
+  bidWhy: { fontSize: 11, ...font.semibold, opacity: 0.8 },
+  purse: { ...font.posterBlack, fontSize: 28, lineHeight: 32, color: hero.text, ...type.num },
+  sideMeta: { color: hero.muted, fontSize: 11, ...font.semibold },
+  lot: { backgroundColor: HERO_BG, borderRadius: 28, padding: space.xl, marginTop: space.md, overflow: 'hidden' },
   lotTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  lotRole: { ...type.label, color: hero.accent, fontSize: 10 },
-  overall: { color: hero.muted, fontSize: 13, fontFamily: font.bold },
-  lastCall: { backgroundColor: colors.danger, borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 3 },
-  lastCallText: { color: '#FFFFFF', fontSize: 11, fontFamily: font.heavy, letterSpacing: 1 },
-  lotName: { fontFamily: font.posterBlack, fontSize: 38, lineHeight: 43, color: hero.text, marginTop: space.sm },
+  lotRole: { ...type.label, color: hero.accent, fontSize: 11 },
+  overall: { color: hero.muted, fontSize: 13, ...font.bold },
+  lastCall: { backgroundColor: colors.danger, borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 4 },
+  lastCallText: { color: '#FFFFFF', fontSize: 11, ...font.heavy, letterSpacing: 1 },
+  lotName: { ...font.heavy, fontSize: 40, lineHeight: 44, letterSpacing: -1.2, color: hero.text, marginTop: space.sm },
   ratings: { flexDirection: 'row', gap: space.lg, marginTop: space.md, flexWrap: 'wrap' },
-  rating: { gap: 3 },
-  ratingLabel: { ...type.label, fontSize: 9, color: hero.muted },
-  career: { color: hero.muted, fontSize: 12, fontFamily: font.medium, marginTop: space.md },
+  rating: { gap: 4 },
+  ratingLabel: { ...type.label, fontSize: 11, color: hero.muted },
+  career: { color: hero.muted, fontSize: 12, ...font.medium, marginTop: space.md },
   bidBox: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: space.lg, paddingTop: space.md, borderTopWidth: 1, borderTopColor: hero.ink(0.1) },
-  bidLabel: { color: hero.muted, fontSize: 13, fontFamily: font.bold, flex: 1 },
-  bidValue: { fontFamily: font.posterBlack, fontSize: 46, lineHeight: 52, color: hero.text, ...type.num },
+  bidLabel: { color: hero.muted, fontSize: 13, ...font.bold, flex: 1 },
+  bidValue: { ...font.heavy, fontSize: 64, lineHeight: 68, letterSpacing: -2.5, color: hero.text, ...type.num },
   bidRow: { flexDirection: 'row', gap: space.sm, marginTop: space.md },
   bidButton: { borderRadius: radius.lg, padding: space.md, alignItems: 'center', minHeight: 92, justifyContent: 'center', ...edge },
-  bidWho: { color: colors.onAccent, fontSize: 13, fontFamily: font.bold },
-  bidAmount: { color: colors.onAccent, fontSize: 22, fontFamily: font.posterBlack, ...type.num },
-  help: { color: colors.muted, fontSize: 13, fontFamily: font.medium, textAlign: 'center', marginTop: space.md, lineHeight: 18 },
-  count: { color: colors.faint, fontSize: 12, fontFamily: font.medium },
+  bidWho: { color: colors.onAccent, fontSize: 13, ...font.bold },
+  bidAmount: { color: colors.onAccent, fontSize: 22, ...font.posterBlack, ...type.num },
+  help: { color: colors.muted, fontSize: 13, ...font.medium, textAlign: 'center', marginTop: space.md, lineHeight: 18 },
+  count: { color: colors.faint, fontSize: 12, ...font.medium },
   next: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  nextName: { flex: 1, color: colors.text, fontSize: 14, fontFamily: font.semibold },
-  again: { color: colors.danger, fontSize: 11, fontFamily: font.bold },
-  nextRole: { color: colors.faint, fontSize: 12, fontFamily: font.medium },
+  nextName: { flex: 1, color: colors.text, fontSize: 15, ...font.semibold },
+  again: { color: colors.danger, fontSize: 11, ...font.bold },
+  nextRole: { color: colors.faint, fontSize: 12, ...font.medium },
   doneHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: HERO_BG, borderRadius: radius.xl, padding: space.lg, marginVertical: space.md, overflow: 'hidden' },
   doneIcon: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: hero.gold, alignItems: 'center', justifyContent: 'center' },
-  doneKicker: { ...type.label, color: hero.gold, fontSize: 10, letterSpacing: 2 },
-  doneText: { color: hero.text, fontSize: 19, fontFamily: font.posterBlack, letterSpacing: -0.4 },
+  doneKicker: { ...type.label, color: hero.gold },
+  doneText: { color: hero.text, fontSize: 20, ...font.posterBlack },
   resultHead: { flexDirection: 'row', alignItems: 'center', padding: space.md, borderBottomWidth: 1, borderBottomColor: colors.border },
-  resultTeam: { color: colors.text, fontSize: 21, fontFamily: font.posterBlack },
-  resultMeta: { color: colors.muted, fontSize: 12, fontFamily: font.medium },
+  resultTeam: { color: colors.text, fontSize: 22, ...font.posterBlack },
+  resultMeta: { color: colors.muted, fontSize: 12, ...font.medium },
   resultRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
-  resultNo: { width: 18, color: colors.gold, fontFamily: font.posterBlack, fontSize: 16 },
-  resultName: { color: colors.text, fontSize: 15, fontFamily: font.bold },
-  resultRole: { color: colors.muted, fontSize: 12, fontFamily: font.regular },
-  cap: { color: colors.accentInk, fontSize: 10, fontFamily: font.heavy },
-  wk: { color: colors.cyan, fontSize: 10, fontFamily: font.heavy },
-  price: { fontFamily: font.posterBlack, fontSize: 18, color: colors.text, ...type.num },
+  resultNo: { width: 18, color: colors.gold, ...font.posterBlack, fontSize: 16 },
+  resultName: { color: colors.text, fontSize: 15, ...font.bold },
+  resultRole: { color: colors.muted, fontSize: 12, ...font.regular },
+  cap: { color: colors.accentInk, fontSize: 11, ...font.heavy },
+  wk: { color: colors.cyan, fontSize: 11, ...font.heavy },
+  price: { ...font.posterBlack, fontSize: 17, color: colors.text, ...type.num },
   footer: {
     position: 'absolute',
     left: 0,
@@ -463,7 +459,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.lg,
     maxWidth: 320,
   },
-  stampWord: { fontFamily: font.posterBlack, fontSize: 64, lineHeight: 72, letterSpacing: -2.5 },
-  stampName: { color: hero.text, fontFamily: font.poster, fontSize: 22, letterSpacing: -0.4 },
-  stampTo: { color: hero.muted, fontFamily: font.semibold, fontSize: 13, marginTop: 4 },
+  stampWord: { ...font.posterBlack, fontSize: 64, lineHeight: 72 },
+  stampName: { color: hero.text, ...font.poster, fontSize: 22 },
+  stampTo: { color: hero.muted, ...font.semibold, fontSize: 13, marginTop: 4 },
 });

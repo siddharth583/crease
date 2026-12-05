@@ -10,8 +10,6 @@ export type BowlingRecord = Where & { name: string; key: string; team: string; w
 export type PartnershipRecord = Where & { names: string; team: string; runs: number; balls: number };
 export type TotalRecord = Where & { team: string; runs: number; wickets: number; overs: string; /** A chase that got there: not a low total, however few runs it needed. */ wonChase: boolean };
 export type CountRecord = { name: string; key: string; team: string; count: number; /** A line of context, e.g. "in 7 matches". */ sub?: string };
-/** A rate (strike rate, economy) with the numbers behind it. */
-export type RateRecord = { name: string; key: string; team: string; rate: number; sub: string };
 export type OverRecord = Where & { bowler: string; key: string; team: string; batting: string; runs: number; over: number; balls: BallView[] };
 export type WinRecord = Where & { winner: string; loser: string; margin: number; by: 'runs' | 'wickets'; result: string };
 export type SeasonSummary = { matches: number; runs: number; wickets: number; fours: number; sixes: number; balls: number; fifties: number; ducks: number };
@@ -135,10 +133,12 @@ export function records(matches: Match[]) {
 
   const careers = careerStats(matches);
   const moms = new Map<string, CountRecord>();
+  // A player's side is the one their career gives them (as everywhere else), not the side of their first award match.
+  const sideNow = new Map(careers.map((c) => [c.key, c.team]));
   for (const m of matches) {
     const mom = playerOfTheMatch(m);
     if (!mom) continue;
-    const r: CountRecord = moms.get(mom.key) ?? { name: mom.name, key: mom.key, team: mom.team, count: 0 };
+    const r: CountRecord = moms.get(mom.key) ?? { name: mom.name, key: mom.key, team: sideNow.get(mom.key) ?? mom.team, count: 0 };
     r.count += 1;
     moms.set(mom.key, r);
   }

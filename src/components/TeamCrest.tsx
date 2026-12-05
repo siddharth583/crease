@@ -46,7 +46,7 @@ export function TeamCrest({ name, size = 44 }: { name: string; size?: number }) 
 const styles = StyleSheet.create({
   shield: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   shine: { position: 'absolute', backgroundColor: 'rgba(255,255,255,0.16)', transform: [{ rotate: '24deg' }] },
-  text: { fontFamily: font.posterBlack },
+  text: { ...font.posterBlack },
 });
 
 /**

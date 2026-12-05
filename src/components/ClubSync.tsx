@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CLUB_DOMAIN, CLUB_OWNER, LIVE_HOST, useClubSync, type ClubRole } from '../store/sync.tsx';
 import { colors, font, radius, space } from '../theme.ts';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './Icon.tsx';
 import { Button, Card, Chip, SectionLabel, Segmented, Sheet, type IconName } from './ui.tsx';
 import { Pulse } from './motion.tsx';
 
@@ -20,7 +20,7 @@ export function RoleChip({ role }: { role: ClubRole | null }) {
   const look = role ? ROLE_LOOK[role] : { icon: 'help-circle' as IconName, tint: colors.muted, bg: colors.surfaceHi, fg: colors.text };
   return (
     <View style={[styles.roleChip, { backgroundColor: look.bg }]} accessibilityLabel={role ? `Your role: ${ROLE[role]}` : 'Not in the club'}>
-      <Ionicons name={look.icon} size={13} color={look.tint} />
+      <Icon name={look.icon} size={13} color={look.tint} />
       <Text style={[styles.roleChipText, { color: look.fg }]}>{role ? ROLE[role] : 'Not in the club'}</Text>
     </View>
   );
@@ -31,7 +31,7 @@ export function GroupHeader({ icon, title, hint, right }: { icon: IconName; titl
   return (
     <View style={styles.group} accessibilityRole="header">
       <View style={styles.groupIcon}>
-        <Ionicons name={icon} size={18} color={colors.accentInk} />
+        <Icon name={icon} size={18} color={colors.onAccent} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.groupTitle}>{title}</Text>
@@ -95,7 +95,7 @@ export function RequestEditor() {
       <Text style={styles.note}>
         {myRequest?.status === 'declined'
           ? 'The admin didn’t give editor access this time. You can ask again.'
-          : 'Editors start and score matches for everyone. Viewers see everything and can export it. Only the admin changes the squad and sides.'}
+          : 'Editors score. Viewers watch. The admin runs the squad.'}
       </Text>
       <Button icon="create-outline" label={myRequest ? 'Ask again for editor access' : 'Request editor access'} disabled={busy} onPress={() => void run(requestEditor)} />
     </View>
@@ -286,7 +286,7 @@ export function ClubSyncSettings() {
               on every phone, live.
             </Text>
             <Button icon="logo-google" label={status === 'signing-in' ? 'Signing in…' : 'Sign in with Google'} disabled={status === 'signing-in' || status === 'starting'} onPress={() => void signIn()} />
-            <Text style={styles.note}>Once you’re in, the app keeps working with no signal and catches up when you’re back online.</Text>
+            <Text style={styles.note}>Works offline. Syncs when you’re back.</Text>
           </>
         ) : (
           <>
@@ -308,7 +308,7 @@ export function ClubSyncSettings() {
                 {canRequest ? ', or ask for access below.' : `, or ask the admin (${CLUB_OWNER}) to add this one.`}
               </Text>
             ) : role === 'viewer' ? (
-              <Text style={styles.note}>You can watch and export every match, record and rating, live. Editors do the scoring.</Text>
+              <Text style={styles.note}>Watch and export everything, live.</Text>
             ) : role === 'scorer' ? (
               <Text style={styles.note}>
                 Every match you start or score goes to the club straight away, and theirs comes here. When two phones change the
@@ -335,24 +335,24 @@ export function ClubSyncSettings() {
 }
 
 const styles = StyleSheet.create({
-  roleChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill },
-  roleChipText: { fontSize: 12, fontFamily: font.bold },
+  roleChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 4, borderRadius: radius.pill },
+  roleChipText: { fontSize: 12, ...font.bold },
   group: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.xl, marginBottom: space.md },
-  groupIcon: { width: 38, height: 38, borderRadius: radius.sm, backgroundColor: colors.accentDim, alignItems: 'center', justifyContent: 'center' },
-  groupTitle: { color: colors.text, fontSize: 18, fontFamily: font.posterBlack, letterSpacing: -0.3 },
+  groupIcon: { width: 32, height: 32, borderRadius: 9, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  groupTitle: { color: colors.text, fontSize: 20, lineHeight: 25, letterSpacing: -0.3, ...font.heavy },
   syncLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  count: { color: colors.faint, fontSize: 12, fontFamily: font.semibold },
-  note: { color: colors.muted, fontSize: 13, fontFamily: font.regular, lineHeight: 19 },
-  body: { color: colors.text, fontSize: 14, fontFamily: font.medium, lineHeight: 20 },
-  error: { color: colors.danger, fontSize: 13, fontFamily: font.semibold, lineHeight: 19 },
+  count: { color: colors.faint, fontSize: 12, ...font.semibold },
+  note: { color: colors.muted, fontSize: 13, ...font.regular, lineHeight: 19 },
+  body: { color: colors.text, fontSize: 15, ...font.medium, lineHeight: 20 },
+  error: { color: colors.danger, fontSize: 13, ...font.semibold, lineHeight: 19 },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  name: { color: colors.text, fontSize: 16, fontFamily: font.bold },
-  role: { overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.surfaceHi, color: colors.text, fontSize: 12, fontFamily: font.bold },
+  name: { color: colors.text, fontSize: 16, ...font.bold },
+  role: { overflow: 'hidden', paddingHorizontal: 12, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.surfaceHi, color: colors.text, fontSize: 12, ...font.bold },
   roleAdmin: { backgroundColor: colors.accent, color: colors.onAccent },
   request: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingTop: space.md, borderTopWidth: 1, borderTopColor: colors.border },
   member: { gap: space.sm, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: colors.border },
-  memberEmail: { color: colors.text, fontSize: 14, fontFamily: font.semibold },
+  memberEmail: { color: colors.text, fontSize: 15, ...font.semibold },
   memberRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  input: { height: 42, paddingHorizontal: space.md, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, color: colors.text, fontSize: 14, fontFamily: font.regular },
+  input: { height: 42, paddingHorizontal: space.md, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, color: colors.text, fontSize: 15, ...font.regular },
 });

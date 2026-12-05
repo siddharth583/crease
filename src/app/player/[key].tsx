@@ -1,22 +1,23 @@
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Icon, type IconName } from '../../components/Icon.tsx';
+import { StumpsScreen } from '../../components/ErrorBoundary.tsx';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { Animated, Platform, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PlayerAvatar } from '../../components/Avatar.tsx';
-import { Card, IconButton, PageToneProvider, PressableScale, Screen, usePageTone, SectionLabel, tap, GhostWord, PitchStripes, useToast, inYear, matchYears, YearChips } from '../../components/ui.tsx';
-import { CountUp, GrowBar, PopIn, Rise, Sheen } from '../../components/motion.tsx';
-import { OvalGround, SeamDivider } from '../../components/cricket.tsx';
+import { PlayerAvatar, PlayerFigure } from '../../components/Avatar.tsx';
+import { Card, IconButton, MetaPill, PageToneProvider, PressableScale, Screen, Segmented, SectionLabel, StatRow, useToast, inYear, matchYears, YearChips } from '../../components/ui.tsx';
+import { Flood, Glass, ScrollEdgeBar, GlassButton } from '../../components/Glass.tsx';
+import { CountUp, GrowBar, Rise } from '../../components/motion.tsx';
 import { TeamCrest } from '../../components/TeamCrest.tsx';
 import { Columns, Page, useLayout } from '../../components/layout.tsx';
-import { PlayerPhoto } from '../../components/MomAward.tsx';
 import { MatchRatings } from '../../components/Ratings.tsx';
 import { BigHits } from '../../components/BigHits.tsx';
+import { categoryColors, shotColors } from '../../components/ScoreCharts.tsx';
 import { playerRatings } from '../../engine/ratings.ts';
-import { oversText } from '../../engine/engine.ts';
+import { BOWLER_WICKETS, matchState, oversText } from '../../engine/engine.ts';
 import { BALLS_TO_CALL, bigHits, matchups, type Matchup } from '../../engine/records.ts';
-import type { Match } from '../../engine/types.ts';
+import type { Match, WicketKind } from '../../engine/types.ts';
 import {
   battingAverage,
   bestFigures,
@@ -25,6 +26,7 @@ import {
   careerStats,
   COMMON_TEAM,
   economy,
+  isPlaceholder,
   keyFor,
   strikeRate,
   type MatchLine,
@@ -33,11 +35,15 @@ import { useMatches } from '../../store/matches.tsx';
 import { useSquad } from '../../store/squad.ts';
 import { useAccess, usePhotos, useSetPhoto } from '../../store/sync.tsx';
 import { pickPhoto } from '../../store/files.ts';
-import { colors, edge, gradients, radius, space, type, font, ink, hero, ownTeamTheme, teamTheme, glass } from '../../theme.ts';
+import { colors, radius, space, type, font, ink, ownTeamTheme, sideTint } from '../../theme.ts';
 import { photoFor, photoKey } from '../../engine/photos.ts';
 
 const fmt = (n: number | null, digits = 1) => (n === null ? '–' : n.toFixed(digits));
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const shortDay = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
+const openCard = (matchId: string) => router.push({ pathname: '/match/[id]/scorecard', params: { id: matchId } });
+const resultWord = (won: boolean | null) => (won === null ? 'No result' : won ? 'Won' : 'Lost');
 
 /**
  * The side they play for most (the latest of them on a tie), not just their last. Matches as the common player count
@@ -57,7 +63,7 @@ function mainTeam(matches: Match[], key: string): string {
   return best?.name ?? COMMON_TEAM;
 }
 
-type Milestone = { title: string; line: MatchLine };
+type Milestone = { title: string; big: string; small: string; line: MatchLine };
 
 /** Their landmarks, in the match each came in: a first fifty, career runs and wickets. Oldest first. */
 function milestones(history: MatchLine[]): Milestone[] {
@@ -71,122 +77,277 @@ function milestones(history: MatchLine[]): Milestone[] {
     const r = line.bat?.runs ?? 0;
     if (!fifty && r >= 50) {
       fifty = true;
-      out.push({ title: `First fifty: ${r}${line.bat!.notOut ? '*' : ''}`, line });
+      const score = `${r}${line.bat!.notOut ? '*' : ''}`;
+      out.push({ title: `First fifty: ${score}`, big: score, small: 'First fifty', line });
     }
-    for (const n of RUNS) if (runs < n && runs + r >= n) out.push({ title: `${n} career runs`, line });
+    for (const n of RUNS) if (runs < n && runs + r >= n) out.push({ title: `${n} career runs`, big: String(n), small: 'Career runs', line });
     runs += r;
     const w = line.bowl?.wickets ?? 0;
-    for (const n of WICKETS) if (wickets < n && wickets + w >= n) out.push({ title: `${n} career wickets`, line });
+    for (const n of WICKETS) if (wickets < n && wickets + w >= n) out.push({ title: `${n} career wickets`, big: String(n), small: 'Career wickets', line });
     wickets += w;
   }
   return out;
 }
 
-/** One duel on the player's page: the other player, how often one got the other out, and the duel's page. */
-function DuelRow({ m, name, first }: { m: Matchup; name: string; first: boolean }) {
-  return (
-    <PressableScale
-      scaleTo={0.98}
-      onPress={() => router.push({ pathname: '/rivalry', params: { bat: m.batterKey, bowl: m.bowlerKey } })}
-      style={[styles.duel, !first && styles.matchBorder]}
-      accessibilityLabel={`${name}: out ${m.outs} times in ${m.balls} balls`}
-    >
-      <PlayerAvatar name={name} size={32} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={styles.matchTitle} numberOfLines={2}>
-          {name}
-        </Text>
-        <Text style={styles.matchDate}>
-          {m.runs} off {m.balls} ball{m.balls === 1 ? '' : 's'} · {m.matches} match{m.matches === 1 ? '' : 'es'}
-        </Text>
-      </View>
-      <Text style={styles.duelOuts}>
-        {m.outs}
-        <Text style={styles.duelUnit}>×</Text>
-      </Text>
-      <Ionicons name="chevron-forward" size={16} color={colors.faint} />
-    </PressableScale>
-  );
+/** Ball-by-ball figures the career totals don't keep: how each ball faced was scored off, how they got out, how their wickets fell. */
+type Detail = {
+  /** Balls faced by runs off the bat: dots, 1s, 2s, 3s, 4s, 6s. */
+  shots: number[];
+  outs: Map<WicketKind, number>;
+  took: Map<WicketKind, number>;
+  dots: number;
+  bowled: number;
+};
+
+function detail(matches: Match[], key: string): Detail {
+  const shots = [0, 0, 0, 0, 0, 0];
+  const outs = new Map<WicketKind, number>();
+  const took = new Map<WicketKind, number>();
+  let dots = 0;
+  let bowled = 0;
+  const add = (m: Map<WicketKind, number>, k: WicketKind) => m.set(k, (m.get(k) ?? 0) + 1);
+  for (const m of matches) {
+    const ids = new Set<string>();
+    for (const t of m.teams) for (const p of t.players) if (!isPlaceholder(p.name) && keyFor(t, p) === key) ids.add(p.id);
+    if (!ids.size) continue;
+    // As the career figures do: the two innings of the match, not a super over.
+    for (const inn of matchState(m).innings.slice(0, 2)) {
+      for (const d of inn.log) {
+        const b = d.ball;
+        if (d.striker && ids.has(d.striker) && b.extra !== 'wide') {
+          const r = !b.extra || b.extra === 'noball' ? b.runs : 0;
+          shots[r >= 6 ? 5 : r === 4 ? 4 : Math.min(r, 3)] += 1;
+        }
+        if (d.bowler && ids.has(d.bowler) && b.extra !== 'wide' && b.extra !== 'noball') {
+          bowled += 1;
+          if (d.total === 0 || b.extra === 'bye' || b.extra === 'legbye') dots += 1;
+        }
+      }
+      for (const bt of inn.batters) {
+        if (ids.has(bt.id) && bt.out) add(outs, bt.out.kind);
+        if (bt.out?.bowler && ids.has(bt.out.bowler) && BOWLER_WICKETS.includes(bt.out.kind)) add(took, bt.out.kind);
+      }
+    }
+  }
+  return { shots, outs, took, dots, bowled };
 }
 
-/** A figure that counts up when it's a number ("24.5", 147); text like "3/18" or "–" just shows. */
-function Figure({ value, style }: { value: string | number; style: StyleProp<TextStyle> }) {
-  const text = String(value);
-  if (!/^\d+(\.\d+)?$/.test(text)) return <Text style={style}>{text}</Text>;
-  const decimals = text.includes('.') ? text.split('.')[1].length : 0;
-  return <CountUp value={Number(text)} style={style} format={(n) => n.toFixed(decimals)} />;
-}
+const HOW: Record<WicketKind, string> = {
+  bowled: 'Bowled',
+  caught: 'Caught',
+  lbw: 'LBW',
+  runout: 'Run out',
+  stumped: 'Stumped',
+  hitwicket: 'Hit wicket',
+  retired: 'Retired',
+  retiredout: 'Retired out',
+};
 
-/** Three to a row, always: a short last row keeps the columns above it rather than stretching across. */
-function Tiles({ items }: { items: [string, string | number, boolean?][] }) {
-  const tone = usePageTone();
-  const rows: (typeof items)[] = [];
-  items.forEach((item, i) => (rows[Math.floor(i / 3)] ??= []).push(item));
+// ─── Drawings ─────────────────────────────────────────────────────────────────
+
+type Part = { label: string; value: number; color: string };
+
+/** A ring of parts (a donut), or one part over a faint track (a progress ring). Children sit in the middle. */
+function Ring({ parts, size = 120, stroke = 14, round, children }: { parts: Part[]; size?: number; stroke?: number; round?: boolean; children?: ReactNode }) {
+  const r = (size - stroke) / 2;
+  const C = 2 * Math.PI * r;
+  const shown = parts.filter((p) => p.value > 0);
+  const total = round ? 1 : shown.reduce((n, p) => n + p.value, 0) || 1;
+  const gap = shown.length > 1 ? 3 : 0;
+  let at = 0;
   return (
-    <View style={styles.tiles}>
-      {rows.map((row, r) => (
-        <View key={r} style={styles.tileRow}>
-          {[0, 1, 2].map((k) => {
-            if (!row[k]) return <View key={k} style={styles.tileGap} />;
-            const [label, value, hero] = row[k];
-            return (
-              <Rise key={label} index={r * 3 + k} step={45} style={{ flex: 1, minWidth: 0 }}>
-              <View style={[styles.tile, tone && { backgroundColor: tone.card, borderColor: tone.line }, hero && (tone ? { borderColor: tone.accent, backgroundColor: tone.soft } : styles.tileHero)]}>
-                <Figure value={value} style={[styles.tileValue, hero && { color: tone?.ink ?? colors.accentInk }]} />
-                <Text style={styles.tileLabel}>{label}</Text>
-              </View>
-              </Rise>
-            );
-          })}
-        </View>
-      ))}
+    <View style={{ width: size, height: size }}>
+      <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={ink(0.08)} strokeWidth={stroke} fill="none" />
+        {shown.map((p) => {
+          const len = (Math.min(p.value, total) / total) * C;
+          const el = (
+            <Circle
+              key={p.label}
+              cx={size / 2}
+              cy={size / 2}
+              r={r}
+              stroke={p.color}
+              strokeWidth={stroke}
+              fill="none"
+              strokeLinecap={round ? 'round' : 'butt'}
+              strokeDasharray={`${Math.max(0.01, len - gap)} ${C}`}
+              strokeDashoffset={-at}
+            />
+          );
+          at += len;
+          return el;
+        })}
+      </Svg>
+      <View style={[StyleSheet.absoluteFill, styles.center]}>{children}</View>
     </View>
   );
 }
 
-function MatchRow({ line, index }: { line: MatchLine; index: number }) {
-  const tone = usePageTone();
-  const date = new Date(line.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-  const label = line.won === null ? 'No result' : line.won ? 'Won' : 'Lost';
-  const col = line.won === true ? tone?.ink ?? colors.accentInk : line.won === false ? colors.danger : colors.muted;
+/** One bar split into its parts, with a small key under it: a dot, the name and the count of each. */
+function Stack({ parts, unit }: { parts: Part[]; unit: string }) {
+  const total = parts.reduce((n, p) => n + p.value, 0);
+  if (!total) return null;
   return (
-    <Rise index={index} step={35}>
+    <View style={{ gap: space.md }}>
+      <View style={styles.stack}>{parts.map((p) => (p.value ? <View key={p.label} style={{ flex: p.value, backgroundColor: p.color }} /> : null))}</View>
+      <View style={styles.keyGrid}>
+        {parts.map((p) => (
+          <View key={p.label} style={styles.keyItem} accessibilityLabel={`${p.label}: ${p.value} ${unit}, ${pct(p.value, total)} percent`}>
+            <View style={styles.keyHead}>
+              <View style={[styles.dot, { backgroundColor: p.color }]} />
+              <Text style={styles.keyLabel} numberOfLines={1}>
+                {p.label}
+              </Text>
+            </View>
+            <Text style={styles.keyValue}>{p.value}</Text>
+            <Text style={styles.keyShare}>{pct(p.value, total)}%</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** A won/lost mark: a small disc in the result's colour, with its letter so the colour isn't alone. */
+function ResultDot({ won, size = 18 }: { won: boolean | null; size?: number }) {
+  return (
+    <View style={[styles.resDot, { width: size, height: size, borderRadius: size / 2, backgroundColor: won === true ? colors.accentDim : won === false ? colors.dangerDim : colors.inset }]}>
+      <Text style={[styles.resLetter, { color: won === true ? colors.accentInk : won === false ? colors.danger : colors.faint, fontSize: size > 20 ? 13 : 11 }]}>{won === null ? '–' : won ? 'W' : 'L'}</Text>
+    </View>
+  );
+}
+
+type Bar = { id: string; value: number; color: string; top?: string; foot?: ReactNode; label: string };
+
+/**
+ * A bar per match, oldest on the left, each opening that match's scorecard: solid capsules in the colour of what the
+ * match meant, as Apple's charts draw them. An optional dashed rule marks the average, labelled at its trailing end.
+ * Many bars scroll sideways.
+ */
+function Bars({ bars, height = 120 }: { bars: Bar[]; height?: number }) {
+  const peak = Math.max(1, ...bars.map((b) => b.value));
+  const scroll = bars.length > 14;
+  const end = useRef<ScrollViewInstance>(null);
+  const cols = bars.map((b) => (
+    <PressableScale key={b.id} scaleTo={0.92} onPress={() => openCard(b.id)} accessibilityLabel={`${b.label}. Open the scorecard`} wrapStyle={scroll ? { width: 22 } : { flex: 1, minWidth: 0 }} style={styles.barCol}>
+      <Text style={styles.barTop} numberOfLines={1}>
+        {b.top ?? ''}
+      </Text>
+      <GrowBar vertical share={Math.max(0.04, b.value / peak)} trackStyle={[styles.barTrack, { height }]} style={[styles.bar, { backgroundColor: b.color }]} />
+      {b.foot}
+    </PressableScale>
+  ));
+  return scroll ? (
+    // Newest on the right, so it opens scrolled to the end.
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.barsRow} ref={end} onContentSizeChange={() => end.current?.scrollToEnd({ animated: false })}>
+      {cols}
+    </ScrollView>
+  ) : (
+    <View style={styles.barsRow}>
+      {cols}
+    </View>
+  );
+}
+
+/** A small bento tile: a grey label, a heavy figure, an optional foot. */
+function Tile({ label, value, foot, color, gold, icon, flex = 1 }: { label: string; value: string | number; foot?: string; color?: string; gold?: boolean; icon?: IconName; flex?: number }) {
+  return (
+    <View style={[styles.tile, { flex }, gold && styles.tileGold]} accessibilityLabel={`${label}: ${value}${foot ? `, ${foot}` : ''}`}>
+      <View style={styles.tileHead}>
+        {icon && <Icon name={icon} size={14} color={gold ? colors.gold : colors.muted} />}
+        <Text style={styles.tileLabel} numberOfLines={1}>
+          {label}
+        </Text>
+      </View>
+      <Text style={[styles.tileBig, color ? { color } : null, gold && { color: colors.gold }]} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+      {foot ? (
+        <Text style={styles.tileFoot} numberOfLines={1}>
+          {foot}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** One rival as an avatar with the count of dismissals on a badge; opens the whole duel. */
+function DuelChip({ m, name }: { m: Matchup; name: string }) {
+  return (
+    <PressableScale
+      scaleTo={0.94}
+      onPress={() => router.push({ pathname: '/rivalry', params: { bat: m.batterKey, bowl: m.bowlerKey } })}
+      style={styles.duel}
+      accessibilityLabel={`${name}: out ${m.outs} times in ${m.balls} balls, ${m.runs} runs, ${m.matches} match${m.matches === 1 ? '' : 'es'}. Opens the whole duel, which gets a verdict once they’ve met for ${BALLS_TO_CALL} balls`}
+    >
+      <View>
+        <PlayerAvatar name={name} size={56} />
+        <View style={styles.duelBadge}>
+          <Text style={styles.duelBadgeText}>{m.outs}×</Text>
+        </View>
+      </View>
+      <Text style={styles.duelName} numberOfLines={1}>
+        {name.split(' ')[0]}
+      </Text>
+      <Text style={styles.duelSub} numberOfLines={1}>
+        {m.runs} off {m.balls}
+      </Text>
+    </PressableScale>
+  );
+}
+
+/** One match they played: the opponent's crest with the result on it, and their figures big on the right. */
+function MatchRow({ line, first }: { line: MatchLine; first: boolean }) {
+  const label = resultWord(line.won);
+  const bat = line.bat ? `${line.bat.runs}${line.bat.notOut ? ' not out' : ''} off ${line.bat.balls}` : null;
+  const bowl = line.bowl ? `${line.bowl.wickets} for ${line.bowl.runs} in ${oversText(line.bowl.balls)} overs` : null;
+  return (
+    <>
+      {!first && <View style={styles.hair} />}
       <PressableScale
         scaleTo={0.98}
-        onPress={() => router.push({ pathname: '/match/[id]/scorecard', params: { id: line.matchId } })}
-        accessibilityLabel={`Match against ${line.opponent}, ${label}, ${date}`}
-        style={styles.ticket}
+        onPress={() => openCard(line.matchId)}
+        accessibilityLabel={`Match against ${line.opponent}, ${label}, ${day(line.date)}. ${[bat, bowl].filter(Boolean).join('. ') || 'Did not bat or bowl'}`}
+        style={styles.matchRow}
       >
-        <View style={[styles.stub, line.won === true && { backgroundColor: tone?.soft ?? colors.accentDim }, line.won === false && { backgroundColor: colors.dangerDim }]}>
-          <Text style={[styles.stubBig, { color: col }]}>{line.won === null ? '–' : line.won ? 'W' : 'L'}</Text>
-          <Text style={[styles.stubSmall, { color: col }]}>{label}</Text>
-        </View>
-        <View style={styles.perf} />
-        <View style={{ flex: 1, minWidth: 0, paddingVertical: space.md, paddingHorizontal: space.md, gap: 3 }}>
-          <Text numberOfLines={1} style={styles.matchTitle}>
-            vs {line.opponent}
-          </Text>
-          <Text style={styles.matchDate}>{date}</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md, marginTop: 2 }}>
-            {line.bat && (
-              <Text style={styles.fig}>
-                <Text style={styles.figKey}>BAT </Text>
-                {line.bat.runs}
-                {line.bat.notOut ? '*' : ''} ({line.bat.balls} balls)
-              </Text>
-            )}
-            {line.bowl && (
-              <Text style={styles.fig}>
-                <Text style={styles.figKey}>BOWL </Text>
-                {line.bowl.wickets}/{line.bowl.runs} ({oversText(line.bowl.balls)} ov)
-              </Text>
-            )}
-            {!line.bat && !line.bowl && <Text style={styles.matchDate}>Did not bat or bowl</Text>}
+        <View>
+          <TeamCrest name={line.opponent} size={36} />
+          <View style={styles.crestBadge}>
+            <ResultDot won={line.won} size={18} />
           </View>
         </View>
-        <Ionicons name="chevron-forward" size={16} color={colors.faint} style={{ marginRight: space.md }} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={styles.matchOpp}>
+            {line.opponent}
+          </Text>
+          <Text style={styles.rowSub} numberOfLines={1}>
+            {shortDay(line.date)}
+          </Text>
+        </View>
+        <View style={styles.figCol}>
+          {line.bat ? (
+            <Text style={[styles.fig, line.bat.runs >= 50 && { color: colors.gold }]}>
+              {line.bat.runs}
+              {line.bat.notOut ? '*' : ''}
+              <Text style={styles.figSub}> {line.bat.balls}b</Text>
+            </Text>
+          ) : (
+            <Text style={styles.figNone}>–</Text>
+          )}
+        </View>
+        <View style={styles.figColNarrow}>
+          {line.bowl ? (
+            <Text style={[styles.fig, line.bowl.wickets > 0 && { color: colors.danger }]}>
+              {line.bowl.wickets}/{line.bowl.runs}
+            </Text>
+          ) : (
+            <Text style={styles.figNone}>–</Text>
+          )}
+        </View>
+        <Icon name="chevron-forward" size={14} color={colors.faint} />
       </PressableScale>
-    </Rise>
+    </>
   );
 }
 
@@ -198,57 +359,6 @@ const TABS: { value: Tab; label: string }[] = [
   { value: 'matches', label: 'Matches' },
 ];
 
-/** The sticky tabs: a brass-and-jade underline glides to the one picked. */
-function TabBar({ value, onChange }: { value: Tab; onChange: (t: Tab) => void }) {
-  const [w, setW] = useState(0);
-  const x = useRef(new Animated.Value(0)).current;
-  const i = TABS.findIndex((t) => t.value === value);
-  useEffect(() => {
-    if (w) Animated.spring(x, { toValue: (w / TABS.length) * i, useNativeDriver: false, speed: 16, bounciness: 6 }).start();
-  }, [i, w, x]);
-  return (
-    <View style={styles.tabs} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityRole="tablist">
-      {TABS.map((t) => (
-        <PressableScale key={t.value} scaleTo={0.96} wrapStyle={{ flex: 1 }} style={styles.tab} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: t.value === value }} onPress={() => onChange(t.value)}>
-          <Text style={[styles.tabText, t.value === value && { color: colors.text, fontFamily: font.heavy }]}>{t.label}</Text>
-        </PressableScale>
-      ))}
-      {w > 0 && <Animated.View style={[styles.tabLine, { width: w / TABS.length - 16, transform: [{ translateX: Animated.add(x, 8) }] }]} />}
-    </View>
-  );
-}
-
-/** Where the runs (or runs conceded) came from: one tile per source with its runs and its share, no bars. */
-function Breakdown({ title, rows, note }: { title: string; rows: { label: string; value: number; color: string }[]; note: string }) {
-  const total = rows.reduce((n, r) => n + r.value, 0);
-  if (!total) return null;
-  return (
-    <>
-      <SectionLabel right={<Text style={styles.formHint}>{total} runs</Text>}>{title}</SectionLabel>
-      <Card style={{ gap: space.md }}>
-        <View style={styles.brGrid}>
-          {rows.map((r, i) => (
-            <PopIn key={r.label} delay={120 + i * 90} turn={0} style={styles.brTile}>
-              <View accessibilityLabel={`${r.label}: ${r.value} runs, ${Math.round((r.value / total) * 100)} percent`}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <View style={[styles.brDot, { backgroundColor: r.color }]} />
-                  <Text style={styles.brLabel} numberOfLines={1}>
-                    {r.label}
-                  </Text>
-                </View>
-                <CountUp value={r.value} style={styles.brValue} />
-                <Text style={styles.brShare}>{Math.round((r.value / total) * 100)}% of runs</Text>
-              </View>
-            </PopIn>
-          ))}
-        </View>
-        <SeamDivider />
-        <Text style={styles.formHint}>{note}</Text>
-      </Card>
-    </>
-  );
-}
-
 export default function PlayerProfile() {
   const { key } = useLocalSearchParams<{ key: string }>();
   const { matches, ready } = useMatches();
@@ -259,7 +369,8 @@ export default function PlayerProfile() {
   const { admin } = useAccess();
   const toast = useToast();
   const layout = useLayout();
-  const { wide, desk } = layout;
+  const { wide } = layout;
+  const scrollY = useRef(new Animated.Value(0)).current;
   const [year, setYear] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>('overview');
   const whole = useMemo(() => careerStats(matches).find((x) => x.key === key), [matches, key, squad]);
@@ -267,13 +378,22 @@ export default function PlayerProfile() {
   const years = useMemo(() => matchYears((whole?.history ?? []).map((h) => ({ createdAt: h.date }))), [whole]);
   const seasonMatches = useMemo(() => inYear(matches, year), [matches, year]);
   const c = useMemo(() => (year === null ? whole : careerStats(seasonMatches).find((x) => x.key === key) ?? whole), [whole, year, seasonMatches, key, squad]);
-  const team = useMemo(() => (whole ? mainTeam(matches, whole.key) : COMMON_TEAM), [matches, whole, squad]);
+  // A squad regular wears the side Me, Squad and Teams show them in (their current one); anyone else the side they play for most.
+  const team = useMemo(() => {
+    if (!whole) return COMMON_TEAM;
+    const isRegular = squad.some((p) => photoKey(p.name) === photoKey(whole.name));
+    return isRegular ? whole.team : mainTeam(matches, whole.key);
+  }, [matches, whole, squad]);
   const duels = useMemo(() => matchups(seasonMatches), [seasonMatches, squad]);
+  const more = useMemo(() => detail(seasonMatches, key), [seasonMatches, key, squad]);
   const photo = c ? photoFor(photos, c.name) : undefined;
   // The page wears the colours of the side they play for most.
-  const side = teamTheme(team);
-  // Their side's theme over the whole page: the haze, the cards, the highlights.
+  // Their side's theme over the whole page: the flood, the highlights.
   const tone = ownTeamTheme(team) ?? null;
+  const tint = sideTint(team);
+  // Data marks in the side's colour; without one, cyan (green is for what you can tap).
+  const mark = tone?.accent ?? colors.cyan;
+  const markInk = tone?.ink ?? colors.cyan;
   // Their match ratings out of 10 and their form, as on the squad list.
   const rated = useMemo(() => playerRatings(matches, key), [matches, key]);
 
@@ -288,272 +408,504 @@ export default function PlayerProfile() {
       toast.show('Couldn’t save the photo. Try again.', 'error');
     }
   };
-  const bar = (
-    <View style={[styles.header, wide && { paddingHorizontal: 0, paddingTop: space.lg, paddingBottom: space.md }]}>
-      <IconButton icon="chevron-back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/players'))} />
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
-        {c && (
-          <PressableScale
-            scaleTo={0.94}
-            accessibilityLabel={`Compare ${c.name} with another player`}
-            onPress={() => router.push({ pathname: '/compare', params: { a: c.key } })}
-            style={styles.compare}
-          >
-            <Ionicons name="git-compare-outline" size={17} color={colors.text} />
-            <Text style={styles.compareText}>Compare</Text>
-          </PressableScale>
-        )}
-        {admin && regular && <IconButton icon="camera-outline" label={photo ? 'Change photo' : 'Add photo'} onPress={() => void choosePhoto()} />}
-      </View>
-    </View>
-  );
-  // A tablet or laptop: the bar lines up with the page under it.
-  const back = wide ? (
-    <View style={{ paddingHorizontal: layout.gutter }}>
-      <Page>{bar}</Page>
-    </View>
-  ) : (
-    bar
-  );
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/players'));
+  const pad = wide ? layout.gutter : space.lg;
+
+  if (!c && ready) {
+    return <StumpsScreen kicker="Player not found" title="No one by that name" body="They may have been renamed." action="All players" onAction={() => router.replace('/players')} />;
+  }
   if (!c) {
     return (
       <Screen>
-        {back}
-        <Text style={styles.missing}>{ready ? 'Player not found' : 'Loading…'}</Text>
+        <View style={styles.plainBar}>
+          <IconButton icon="chevron-back" label="Back" onPress={goBack} />
+        </View>
+        <Text style={styles.missing}>Loading…</Text>
       </Screen>
     );
   }
 
   const wins = c.history.filter((h) => h.won === true).length;
+  const losses = c.history.filter((h) => h.won === false).length;
+  const decided = wins + losses;
   // Landmarks count the whole career (a season's 100 runs isn't one); a season shows the ones that came in it.
   const marks = milestones((whole ?? c).history).filter((m) => year === null || new Date(m.line.date).getFullYear() === year);
   // Who gets them out most, and whom they get out most: every duel with a wicket in it, most wickets first.
   const byOuts = (a: Matchup, b: Matchup) => b.outs - a.outs || a.balls - b.balls;
-  const nemeses = duels.filter((d) => d.batterKey === c.key && d.outs > 0).sort(byOuts).slice(0, 3);
+  const nemeses = duels.filter((d) => d.batterKey === c.key && d.outs > 0).sort(byOuts).slice(0, 6);
   const hits = bigHits(duels, c.key);
-  const bunnies = duels.filter((d) => d.bowlerKey === c.key && d.outs > 0).sort(byOuts).slice(0, 3);
-  // Oldest first, so the chart reads left to right like a season.
-  const form = c.history.filter((h) => h.bat).slice(0, 10).reverse();
-  const peak = Math.max(20, ...form.map((h) => h.bat!.runs));
-
-  const recent = form.slice(-6);
-  const thirty = recent.filter((h) => h.bat!.runs >= 30).length;
-  const fifties = form.filter((h) => h.bat!.runs >= 50).length;
-  const takeaway =
-    form.length === 0
-      ? ''
-      : thirty > 0
-        ? `Scored 30+ in ${thirty} of last ${recent.length}${fifties ? `, with ${fifties} fifty${fifties === 1 ? '' : ' or more'}` : ''}`
-        : `No 30+ score in the last ${recent.length} innings yet`;
+  const bunnies = duels.filter((d) => d.bowlerKey === c.key && d.outs > 0).sort(byOuts).slice(0, 6);
+  const firstName = c.name.split(' ')[0];
   const role = c.batting.innings && c.bowling.balls ? (c.batting.runs >= 50 && c.bowling.wickets >= 3 ? 'All-rounder' : c.bowling.wickets * 12 > c.batting.runs ? 'Bowler' : 'Batter') : c.bowling.balls ? 'Bowler' : c.batting.innings ? 'Batter' : 'Fielder';
-  /** The role as a scorer would write it on the card: AR, BAT, BOW (FLD if they've only fielded). */
-  const roleShort = ({ 'All-rounder': 'AR', Batter: 'BAT', Bowler: 'BOW', Fielder: 'FLD' } as const)[role];
+
+  // Every innings, oldest first, so a chart reads left to right like a season; the last ten are their form.
+  const innings = c.history.filter((h) => h.bat).reverse();
+  const form = innings.slice(-10);
+  const formRuns = form.reduce((n, h) => n + h.bat!.runs, 0);
+  // Every innings in the side's colour, a fifty in the honours gold, a duck in red: colour that says something, no greys.
+  const runColour = (runs: number, duck: boolean) => (runs >= 50 ? colors.gold : duck ? colors.danger : mark);
+  const inningsBar = (h: MatchLine, result: boolean): Bar => {
+    const { runs, balls, notOut } = h.bat!;
+    const duck = runs === 0 && !notOut;
+    return {
+      id: h.matchId,
+      value: runs,
+      color: runColour(runs, duck),
+      top: `${runs}${notOut ? '*' : ''}`,
+      foot: result ? <View style={{ marginTop: 6 }}><ResultDot won={h.won} /></View> : undefined,
+      label: `${runs}${notOut ? ' not out' : ''} off ${balls} against ${h.opponent}, ${shortDay(h.date)}${result ? `, ${resultWord(h.won)}` : ''}`,
+    };
+  };
+
+  const avg = battingAverage(c);
+  const sr = strikeRate(c);
   const boundaryRuns = c.batting.fours * 4 + c.batting.sixes * 6;
   const running = Math.max(0, c.batting.runs - boundaryRuns);
   const concededBound = c.bowling.fours * 4 + c.bowling.sixes * 6;
   const concededOther = Math.max(0, c.bowling.runs - concededBound);
-  const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
+  const spells = c.history.filter((h) => h.bowl).reverse();
+  const best = c.bowling.best ? c.history.find((h) => h.bowl && h.bowl.wickets === c.bowling.best!.wickets && h.bowl.runs === c.bowling.best!.runs) : undefined;
+  const outs = [...more.outs.entries()].sort((a, b) => b[1] - a[1]);
+  const took = [...more.took.entries()].sort((a, b) => b[1] - a[1]);
+  // The commonest way first in the side's colour, then a colour each, never shades of one grey.
+  const PALETTE = [mark, ...categoryColors.filter((col) => col !== mark)];
+  // The shots in the colours every chart of shots uses, so a six is gold here as on the scorecard.
+  const SHOT_COLOURS = [shotColors.dot, shotColors.one, shotColors.two, shotColors.three, shotColors.four, shotColors.six];
+
+  // Their matches under a heading for each month, newest first.
+  const months: { title: string; lines: MatchLine[] }[] = [];
+  for (const h of c.history) {
+    const title = new Date(h.date).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const last = months[months.length - 1];
+    if (last && last.title === title) last.lines.push(h);
+    else months.push({ title, lines: [h] });
+  }
 
   const sections = {
+    // ── Overview ──
+    glance: (c.batting.innings > 0 || c.bowling.balls > 0) && (
+      <>
+        <SectionLabel sub={year === null ? 'career' : String(year)}>At a glance</SectionLabel>
+        <View style={styles.bento}>
+          <View style={styles.bentoRow}>
+            {c.batting.innings > 0 && (
+              <PressableScale scaleTo={0.98} wrapStyle={{ flex: 1.15 }} onPress={() => setTab('batting')} accessibilityLabel={`Batting average ${fmt(avg)}, strike rate ${fmt(sr, 0)}, best ${c.batting.highest}${c.batting.highestNotOut ? ' not out' : ''}. Open batting`} style={[styles.tile, styles.tileTall]}>
+                <View style={styles.tileHead}>
+                  <Icon name="cricket" size={14} color={markInk} />
+                  <Text style={styles.tileLabel}>Average</Text>
+                </View>
+                <Text style={styles.tileHuge} numberOfLines={1} adjustsFontSizeToFit>
+                  {fmt(avg)}
+                </Text>
+                <View style={{ flex: 1 }} />
+                <View style={styles.miniPair}>
+                  <View>
+                    <Text style={styles.miniValue}>{fmt(sr, 0)}</Text>
+                    <Text style={styles.miniLabel}>Strike rate</Text>
+                  </View>
+                  <View>
+                    <Text style={[styles.miniValue, c.batting.highest >= 50 && { color: colors.gold }]}>
+                      {c.batting.highest}
+                      {c.batting.highestNotOut ? '*' : ''}
+                    </Text>
+                    <Text style={styles.miniLabel}>Best</Text>
+                  </View>
+                </View>
+              </PressableScale>
+            )}
+            <View style={styles.bentoCol}>
+              <View style={[styles.tile, styles.ringTile]} accessibilityLabel={`Won ${wins} of ${c.matches} matches`}>
+                <Ring parts={[{ label: 'Won', value: c.matches ? wins / c.matches : 0, color: mark }]} size={54} stroke={7} round>
+                  <Text style={styles.ringSmall}>{pct(wins, c.matches)}%</Text>
+                </Ring>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.tileLabel}>Won</Text>
+                  <Text style={styles.ringFoot} numberOfLines={1}>
+                    {wins}/{c.matches}
+                  </Text>
+                </View>
+              </View>
+              {c.bowling.balls > 0 ? (
+                <PressableScale scaleTo={0.98} wrapStyle={{ flex: 1 }} onPress={() => setTab('bowling')} accessibilityLabel={`${c.bowling.wickets} wickets, economy ${fmt(economy(c), 2)}. Open bowling`} style={[styles.tile, { flex: 1 }]}>
+                  <View style={styles.tileHead}>
+                    <Icon name="baseball" size={14} color={colors.danger} />
+                    <Text style={styles.tileLabel}>Wickets</Text>
+                  </View>
+                  <Text style={[styles.tileBig, { color: colors.danger }]}>{c.bowling.wickets}</Text>
+                  <Text style={styles.tileFoot}>Econ {fmt(economy(c), 2)}</Text>
+                </PressableScale>
+              ) : (
+                <Tile label="Fifties" value={c.batting.fifties} gold={c.batting.fifties > 0} icon="ribbon" />
+              )}
+            </View>
+          </View>
+        </View>
+      </>
+    ),
+    form: form.length > 1 && (
+      <>
+        <SectionLabel sub={`last ${form.length}`}>Form</SectionLabel>
+        <View style={[styles.card, { gap: space.md }]}>
+          <View style={styles.cardHead}>
+            <View>
+              <Text style={styles.cardBig}>
+                {formRuns}
+                <Text style={styles.cardUnit}> runs</Text>
+              </Text>
+            </View>
+            {rated.form !== null && (
+              <View style={styles.formScore} accessibilityLabel={`Form rating ${rated.form.toFixed(1)} out of 10`}>
+                <Ring parts={[{ label: 'Form', value: rated.form / 10, color: rated.form >= 8 ? colors.gold : mark }]} size={48} stroke={6} round>
+                  <Text style={styles.ringTiny}>{rated.form.toFixed(1)}</Text>
+                </Ring>
+              </View>
+            )}
+          </View>
+          <Bars bars={form.map((h) => inningsBar(h, true))} height={96} />
+        </View>
+      </>
+    ),
     ratings: rated.history.length > 0 && (
       <>
-        <SectionLabel right={<Text style={styles.formHint}>Out of 10</Text>}>Match ratings</SectionLabel>
+        <SectionLabel sub="out of 10">Match ratings</SectionLabel>
         <Card>
           <MatchRatings history={rated.history} />
         </Card>
       </>
     ),
-    form: form.length > 0 && (
-      <>
-        <SectionLabel right={<Text style={styles.formHint}>Last {form.length} innings, runs</Text>}>Recent form</SectionLabel>
-        <Card style={{ gap: space.md }}>
-          <View style={styles.formCard} accessibilityLabel={`Runs in the last ${form.length} innings: ${form.map((h) => h.bat!.runs).join(', ')}`}>
-            {form.map((h, i) => {
-              const runs = h.bat!.runs;
-              const duck = runs === 0 && !h.bat!.notOut;
-              const col = runs >= 50 ? colors.gold : duck ? colors.danger : runs >= 30 ? side.accent : ink(0.25);
-              return (
-                <View key={h.matchId} style={styles.formCol}>
-                  <Text style={[styles.formText, runs >= 50 && { color: colors.gold }, duck && { color: colors.danger }]}>
-                    {runs}
-                    {h.bat!.notOut ? '*' : ''}
-                  </Text>
-                  <GrowBar vertical share={Math.max(4 / 90, runs / peak)} delay={150 + i * 70} trackStyle={styles.formTrack} style={[styles.formBar, { backgroundColor: col }]} />
-                  <Text style={styles.formVs} numberOfLines={1}>
-                    {new Date(h.date).getDate()}/{new Date(h.date).getMonth() + 1}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
-          <SeamDivider />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>
-            <Ionicons name="trending-up" size={16} color={side.ink} />
-            <Text style={[styles.takeaway, { flex: 1 }]}>{takeaway}</Text>
-          </View>
-          <View style={styles.legend}>
-            {[
-              [colors.gold, '50+'],
-              [side.accent, '30 to 49'],
-              [ink(0.25), 'Under 30'],
-              [colors.danger, 'Duck'],
-            ].map(([col, l]) => (
-              <View key={l} style={styles.legendItem}>
-                <View style={[styles.dot, { backgroundColor: col }]} />
-                <Text style={styles.formHint}>{l}</Text>
-              </View>
-            ))}
-          </View>
-        </Card>
-      </>
-    ),
-    bat: (
-      <>
-        <SectionLabel>Batting</SectionLabel>
-        {c.batting.innings ? (
-          <Tiles
-            items={[
-              ['Runs', c.batting.runs, true],
-              ['Average', fmt(battingAverage(c))],
-              ['Strike rate', fmt(strikeRate(c))],
-              ['Innings', c.batting.innings],
-              ['Highest score', `${c.batting.highest}${c.batting.highestNotOut ? '*' : ''}`],
-              ['Not outs', c.batting.notOuts],
-              ['Fours', c.batting.fours],
-              ['Sixes', c.batting.sixes],
-              ['Fifties', c.batting.fifties],
-              ['Ducks', c.batting.ducks],
-            ]}
-          />
-        ) : (
-          <Card>
-            <Text style={styles.none}>Hasn’t batted yet. Their innings will show here once they bat.</Text>
-          </Card>
-        )}
-      </>
-    ),
-    batBreak: c.batting.runs > 0 && (
-      <Breakdown
-        title="Where the runs came from"
-        rows={[
-          { label: 'Sixes', value: c.batting.sixes * 6, color: colors.accent },
-          { label: 'Fours', value: c.batting.fours * 4, color: colors.cyan },
-          { label: 'Running', value: running, color: ink(0.3) },
-        ]}
-        note={`${pct(boundaryRuns, c.batting.runs)}% of ${c.name.split(' ')[0]}’s runs came in boundaries.`}
-      />
-    ),
-    bigHits: <BigHits hits={hits} first={c.name.split(' ')[0]} />,
-    bowl: (
-      <>
-        <SectionLabel>Bowling</SectionLabel>
-        {c.bowling.balls ? (
-          <Tiles
-            items={[
-              ['Wickets', c.bowling.wickets, true],
-              ['Economy', fmt(economy(c), 2)],
-              ['Best figures', bestFigures(c)],
-              ['Overs', bowlingOvers(c)],
-              ['Average', fmt(bowlingAverage(c))],
-              ['Maidens', c.bowling.maidens],
-              ['Fours conceded', c.bowling.fours],
-              ['Sixes conceded', c.bowling.sixes],
-            ]}
-          />
-        ) : (
-          <Card>
-            <Text style={styles.none}>Hasn’t bowled yet. Their overs will show here once they bowl.</Text>
-          </Card>
-        )}
-      </>
-    ),
-    bowlBreak: c.bowling.runs > 0 && (
-      <Breakdown
-        title="Where the runs went"
-        rows={[
-          { label: 'Sixes', value: c.bowling.sixes * 6, color: colors.accent },
-          { label: 'Fours', value: c.bowling.fours * 4, color: colors.cyan },
-          { label: 'Others', value: concededOther, color: ink(0.3) },
-        ]}
-        note={`${pct(concededBound, c.bowling.runs)}% of the runs scored off ${c.name.split(' ')[0]} came in boundaries.`}
-      />
-    ),
-    fielding: (
-      <>
-        <SectionLabel>Fielding</SectionLabel>
-        <Tiles items={[['Catches', c.fielding.catches], ['Run outs', c.fielding.runOuts], ['Stumpings', c.fielding.stumpings]]} />
-      </>
-    ),
     marks: marks.length > 0 && (
       <>
-        <SectionLabel right={<Text style={styles.formHint}>{marks.length} honour{marks.length === 1 ? '' : 's'}</Text>}>Milestones</SectionLabel>
-        <View style={{ gap: space.sm }}>
-          {marks.map((m, i) => (
-            <Rise key={`${m.title}-${m.line.matchId}`} index={i} step={60}>
-              <PressableScale
-                scaleTo={0.98}
-                onPress={() => router.push({ pathname: '/match/[id]/scorecard', params: { id: m.line.matchId } })}
-                accessibilityLabel={`${m.title}, against ${m.line.opponent}, ${day(m.line.date)}`}
-                style={styles.plaque}
-              >
-                <LinearGradient pointerEvents="none" colors={[colors.goldDim, 'transparent']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-                <PopIn delay={150 + i * 60} turn={-18}>
-                  <View style={styles.plaqueIcon}>
-                    <Ionicons name="ribbon" size={18} color={colors.gold} />
-                  </View>
-                </PopIn>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.plaqueTitle}>{m.title}</Text>
-                  <Text style={styles.matchDate} numberOfLines={1}>
-                    vs {m.line.opponent} · {day(m.line.date)}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={colors.faint} />
-              </PressableScale>
-            </Rise>
+        <SectionLabel sub={String(marks.length)}>Milestones</SectionLabel>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.plaques, wide && { paddingHorizontal: 0 }]} style={wide ? undefined : styles.bleed}>
+          {[...marks].reverse().map((m) => (
+            <PressableScale
+              key={`${m.title}-${m.line.matchId}`}
+              scaleTo={0.96}
+              onPress={() => openCard(m.line.matchId)}
+              accessibilityLabel={`${m.title}, against ${m.line.opponent}, ${day(m.line.date)}`}
+              style={styles.plaque}
+            >
+              <Icon name={m.small === 'Career wickets' ? 'baseball' : m.small === 'First fifty' ? 'ribbon' : 'trophy'} size={18} color={colors.gold} />
+              <Text style={styles.plaqueBig}>{m.big}</Text>
+              <Text style={styles.plaqueSmall} numberOfLines={1}>
+                {m.small}
+              </Text>
+              <Text style={styles.plaqueFoot} numberOfLines={1}>
+                {shortDay(m.line.date)}
+              </Text>
+            </PressableScale>
           ))}
-        </View>
+        </ScrollView>
       </>
     ),
     rivals:
       nemeses.length > 0 || bunnies.length > 0 ? (
         <>
           <SectionLabel>Rivalries</SectionLabel>
-          <View style={{ gap: space.md }}>
-            {nemeses.length > 0 && (
-              <Card style={{ padding: 0 }}>
-                <Text style={styles.duelHead}>Who gets {c.name.split(' ')[0]} out</Text>
-                {nemeses.map((d, i) => (
-                  <DuelRow key={d.id} m={d} name={d.bowler} first={i === 0} />
-                ))}
-              </Card>
-            )}
-            {bunnies.length > 0 && (
-              <Card style={{ padding: 0 }}>
-                <Text style={styles.duelHead}>Whom {c.name.split(' ')[0]} gets out most</Text>
-                {bunnies.map((d, i) => (
-                  <DuelRow key={d.id} m={d} name={d.batter} first={i === 0} />
-                ))}
-              </Card>
-            )}
-            <Text style={styles.formHint}>Tap one for the whole duel. A duel gets a verdict once they’ve met for {BALLS_TO_CALL} balls.</Text>
+          <View style={[styles.card, { gap: space.lg, paddingHorizontal: 0 }]}>
+            {[
+              { title: `Gets ${firstName} out`, list: nemeses, who: (d: Matchup) => d.bowler, icon: 'warning' as const, col: colors.danger },
+              { title: `${firstName} gets out`, list: bunnies, who: (d: Matchup) => d.batter, icon: 'flame' as const, col: markInk },
+            ]
+              .filter((g) => g.list.length > 0)
+              .map((g) => (
+                <View key={g.title} style={{ gap: space.sm }}>
+                  <View style={[styles.tileHead, { paddingHorizontal: space.lg }]}>
+                    <Icon name={g.icon} size={14} color={g.col} />
+                    <Text style={styles.tileLabel}>{g.title}</Text>
+                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.duels}>
+                    {g.list.map((d) => (
+                      <DuelChip key={d.id} m={d} name={g.who(d)} />
+                    ))}
+                  </ScrollView>
+                </View>
+              ))}
           </View>
         </>
       ) : null,
-    matches: (
+    fielding: (
       <>
-        <SectionLabel right={<Text style={styles.formHint}>{wins} won of {c.history.length}</Text>}>Matches</SectionLabel>
-        <View style={{ gap: space.sm }}>
-          {c.history.map((h, i) => (
-            <MatchRow key={h.matchId} line={h} index={i} />
-          ))}
+        <SectionLabel>Fielding</SectionLabel>
+        <View style={styles.bentoRow}>
+          <Tile label="Catches" value={c.fielding.catches} />
+          <Tile label="Run outs" value={c.fielding.runOuts} />
+          <Tile label="Stumpings" value={c.fielding.stumpings} />
         </View>
       </>
+    ),
+
+    // ── Batting ──
+    batHero: c.batting.innings ? (
+      <>
+        <SectionLabel sub={`${c.batting.innings} innings`}>Batting</SectionLabel>
+        <View style={styles.bento}>
+          <View style={[styles.card, styles.heroCard]}>
+            <View style={{ flex: 1, minWidth: 0 }} accessibilityLabel={`Average ${fmt(avg)}`}>
+              <Text style={styles.tileLabel}>Average</Text>
+              <CountUp value={avg ?? 0} format={() => fmt(avg)} style={styles.heroCardFig} />
+              <Text style={styles.tileFoot}>
+                {c.batting.notOuts} not out
+              </Text>
+            </View>
+            <View accessibilityLabel={`Strike rate ${fmt(sr, 0)}`} style={{ alignItems: 'center', gap: 6 }}>
+              <Ring parts={[{ label: 'Strike rate', value: Math.min(1, (sr ?? 0) / 200), color: mark }]} size={104} stroke={11} round>
+                <Text style={styles.ringMid}>{fmt(sr, 0)}</Text>
+              </Ring>
+              <Text style={styles.miniLabel}>Strike rate</Text>
+            </View>
+          </View>
+          <View style={styles.bentoRow}>
+            <Tile label="Runs" value={c.batting.runs} />
+            <Tile label="Highest" value={`${c.batting.highest}${c.batting.highestNotOut ? '*' : ''}`} gold={c.batting.highest >= 50} />
+            <Tile label="Innings" value={c.batting.innings} />
+          </View>
+          <View style={styles.bentoRow}>
+            <Tile label="Fifties" value={c.batting.fifties} gold={c.batting.fifties > 0} />
+            <Tile label="Not outs" value={c.batting.notOuts} />
+            <Tile label="Ducks" value={c.batting.ducks} color={c.batting.ducks ? colors.danger : undefined} />
+          </View>
+        </View>
+      </>
+    ) : (
+      <>
+        <SectionLabel>Batting</SectionLabel>
+        <Card>
+          <Text style={styles.none}>Hasn’t batted yet.</Text>
+        </Card>
+      </>
+    ),
+    inningsChart: innings.length > 1 && (
+      <>
+        <SectionLabel sub={String(innings.length)}>Innings</SectionLabel>
+        <View style={[styles.card, { gap: space.md }]}>
+          <Bars bars={innings.map((h) => inningsBar(h, false))} height={120} />
+        </View>
+      </>
+    ),
+    shots: more.shots.some(Boolean) && (
+      <>
+        <SectionLabel sub={`${more.shots.reduce((a, b) => a + b, 0)} balls`}>Scoring shots</SectionLabel>
+        <View style={styles.card}>
+          <Stack unit="balls" parts={['Dots', '1s', '2s', '3s', '4s', '6s'].map((label, i) => ({ label, value: more.shots[i], color: SHOT_COLOURS[i] }))} />
+        </View>
+      </>
+    ),
+    batRuns: c.batting.runs > 0 && (
+      <>
+        <SectionLabel sub={`${pct(boundaryRuns, c.batting.runs)}% in boundaries`}>Runs</SectionLabel>
+        <View style={styles.card}>
+          <Stack
+            unit="runs"
+            parts={[
+              { label: 'Sixes', value: c.batting.sixes * 6, color: shotColors.six },
+              { label: 'Fours', value: c.batting.fours * 4, color: shotColors.four },
+              { label: 'Running', value: running, color: shotColors.one },
+            ]}
+          />
+        </View>
+      </>
+    ),
+    dismissals: outs.length > 0 && (
+      <>
+        <SectionLabel sub={`${c.batting.innings - c.batting.notOuts} outs`}>Dismissals</SectionLabel>
+        <View style={[styles.card, styles.donutCard]}>
+          <Ring parts={outs.map(([k, n], i) => ({ label: HOW[k], value: n, color: PALETTE[i % PALETTE.length] }))} size={128} stroke={16}>
+            <Text style={styles.ringMid}>{c.batting.notOuts}</Text>
+            <Text style={styles.miniLabel}>not out</Text>
+          </Ring>
+          <View style={styles.donutKey}>
+            {outs.map(([k, n], i) => (
+              <View key={k} style={styles.donutRow} accessibilityLabel={`${HOW[k]}: ${n}`}>
+                <View style={[styles.dot, { backgroundColor: PALETTE[i % PALETTE.length] }]} />
+                <Text style={styles.donutLabel} numberOfLines={1}>
+                  {HOW[k]}
+                </Text>
+                <Text style={styles.donutValue}>{n}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      </>
+    ),
+    bigHits: <BigHits hits={hits} first={firstName} />,
+
+    // ── Bowling ──
+    bowlHero: c.bowling.balls ? (
+      <>
+        <SectionLabel sub={`${c.bowling.innings} innings`}>Bowling</SectionLabel>
+        <View style={styles.bento}>
+          <View style={[styles.card, styles.heroCard]}>
+            <View style={{ flex: 1, minWidth: 0 }} accessibilityLabel={`${c.bowling.wickets} wickets`}>
+              <Text style={styles.tileLabel}>Wickets</Text>
+              <CountUp value={c.bowling.wickets} style={[styles.heroCardFig, { color: colors.danger }]} />
+              <Text style={styles.tileFoot}>Avg {fmt(bowlingAverage(c))}</Text>
+            </View>
+            <View style={styles.vRule} />
+            <View style={{ flex: 1, minWidth: 0 }} accessibilityLabel={`Economy ${fmt(economy(c), 2)}`}>
+              <Text style={styles.tileLabel}>Economy</Text>
+              <Text style={styles.heroCardFig} numberOfLines={1} adjustsFontSizeToFit>
+                {fmt(economy(c), 2)}
+              </Text>
+              <Text style={styles.tileFoot}>runs an over</Text>
+            </View>
+          </View>
+          <View style={styles.bentoRow}>
+            {best ? (
+              <PressableScale scaleTo={0.97} wrapStyle={{ flex: 1.3 }} onPress={() => openCard(best.matchId)} accessibilityLabel={`Best figures ${bestFigures(c)} against ${best.opponent}, ${day(best.date)}. Open the scorecard`} style={[styles.tile, styles.tileGold, { flex: 1 }]}>
+                <View style={styles.tileHead}>
+                  <Icon name="trophy" size={14} color={colors.gold} />
+                  <Text style={styles.tileLabel}>Best figures</Text>
+                </View>
+                <Text style={[styles.tileBig, { color: colors.gold }]}>{bestFigures(c)}</Text>
+                <Text style={styles.tileFoot} numberOfLines={1}>
+                  vs {best.opponent}
+                </Text>
+              </PressableScale>
+            ) : (
+              <Tile label="Best figures" value={bestFigures(c)} flex={1.3} />
+            )}
+            <Tile label="Dot balls" value={`${pct(more.dots, more.bowled)}%`} foot={`${more.dots} of ${more.bowled}`} />
+          </View>
+          <View style={styles.bentoRow}>
+            <Tile label="Overs" value={bowlingOvers(c)} />
+            <Tile label="Maidens" value={c.bowling.maidens} />
+          </View>
+        </View>
+      </>
+    ) : (
+      <>
+        <SectionLabel>Bowling</SectionLabel>
+        <Card>
+          <Text style={styles.none}>Hasn’t bowled yet.</Text>
+        </Card>
+      </>
+    ),
+    spells: spells.length > 1 && (
+      <>
+        <SectionLabel sub="per match">Wickets</SectionLabel>
+        <View style={styles.card}>
+          <Bars
+            height={96}
+            bars={spells.map((h) => {
+              const b = h.bowl!;
+              return {
+                id: h.matchId,
+                value: b.wickets,
+                color: b.wickets >= 3 ? colors.gold : b.wickets > 0 ? colors.danger : ink(0.22),
+                top: spells.length > 8 ? `${b.wickets}` : `${b.wickets}/${b.runs}`,
+                label: `${b.wickets} for ${b.runs} in ${oversText(b.balls)} overs against ${h.opponent}, ${shortDay(h.date)}`,
+              };
+            })}
+          />
+        </View>
+      </>
+    ),
+    took: took.length > 0 && (
+      <>
+        <SectionLabel sub={`${c.bowling.wickets}`}>How they fell</SectionLabel>
+        <View style={[styles.card, styles.donutCard]}>
+          <Ring parts={took.map(([k, n], i) => ({ label: HOW[k], value: n, color: PALETTE[i % PALETTE.length] }))} size={128} stroke={16}>
+            <Text style={[styles.ringMid, { color: colors.danger }]}>{c.bowling.wickets}</Text>
+            <Text style={styles.miniLabel}>wickets</Text>
+          </Ring>
+          <View style={styles.donutKey}>
+            {took.map(([k, n], i) => (
+              <View key={k} style={styles.donutRow} accessibilityLabel={`${HOW[k]}: ${n}`}>
+                <View style={[styles.dot, { backgroundColor: PALETTE[i % PALETTE.length] }]} />
+                <Text style={styles.donutLabel} numberOfLines={1}>
+                  {HOW[k]}
+                </Text>
+                <Text style={styles.donutValue}>{n}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      </>
+    ),
+    bowlRuns: c.bowling.runs > 0 && (
+      <>
+        <SectionLabel sub={`${pct(concededBound, c.bowling.runs)}% in boundaries`}>Conceded</SectionLabel>
+        <View style={styles.card}>
+          <Stack
+            unit="runs"
+            parts={[
+              { label: 'Sixes', value: c.bowling.sixes * 6, color: mark },
+              { label: 'Fours', value: c.bowling.fours * 4, color: ink(0.6) },
+              { label: 'Others', value: concededOther, color: ink(0.2) },
+            ]}
+          />
+          <View style={[styles.miniPair, styles.cardFoot]}>
+            <Text style={styles.footStat}>
+              <Text style={styles.footStatNum}>{c.bowling.sixes}</Text> sixes
+            </Text>
+            <Text style={styles.footStat}>
+              <Text style={styles.footStatNum}>{c.bowling.fours}</Text> fours
+            </Text>
+          </View>
+        </View>
+      </>
+    ),
+
+    // ── Matches ──
+    record: (
+      <>
+        <SectionLabel sub={`${c.history.length}`}>Matches</SectionLabel>
+        <View style={[styles.card, { gap: space.md }]} accessibilityLabel={`Won ${wins}, lost ${losses}, ${c.history.length - decided} no result`}>
+          <View style={styles.recordRow}>
+            {[
+              { n: wins, l: 'Won', col: colors.accentInk },
+              { n: losses, l: 'Lost', col: colors.danger },
+              { n: c.history.length - decided, l: 'No result', col: colors.faint },
+            ].map((r) => (
+              <View key={r.l} style={{ flex: 1 }}>
+                <Text style={[styles.recordNum, { color: r.n ? r.col : colors.faint }]}>{r.n}</Text>
+                <Text style={styles.miniLabel}>{r.l}</Text>
+              </View>
+            ))}
+          </View>
+          <View style={styles.stack}>
+            {wins > 0 && <View style={{ flex: wins, backgroundColor: colors.accent }} />}
+            {losses > 0 && <View style={{ flex: losses, backgroundColor: colors.danger }} />}
+            {c.history.length - decided > 0 && <View style={{ flex: c.history.length - decided, backgroundColor: ink(0.16) }} />}
+          </View>
+        </View>
+      </>
+    ),
+    matches: (
+      <View style={{ gap: space.lg, marginTop: space.lg }}>
+        {months.map((g) => {
+          const w = g.lines.filter((h) => h.won === true).length;
+          const l = g.lines.filter((h) => h.won === false).length;
+          return (
+            <View key={g.title}>
+              <View style={styles.monthHead}>
+                <Text style={styles.groupHead} accessibilityRole="header">
+                  {g.title}
+                </Text>
+                <Text style={styles.monthRecord} accessibilityLabel={`${w} won, ${l} lost`}>
+                  {w}–{l}
+                </Text>
+              </View>
+              <View style={styles.group}>
+                <View style={styles.colHeads} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                  <Text style={[styles.colHead, styles.figCol]}>Bat</Text>
+                  <Text style={[styles.colHead, styles.figColNarrow]}>Bowl</Text>
+                  <View style={{ width: 14 }} />
+                </View>
+                {g.lines.map((h, i) => (
+                  <MatchRow key={h.matchId} line={h} first={i === 0} />
+                ))}
+              </View>
+            </View>
+          );
+        })}
+      </View>
     ),
   };
 
   const pane = (kids: ReactNode[]) => (
-    <View key={tab} style={{ gap: 0 }}>
+    <View key={tab}>
       {kids.filter(Boolean).map((k, i) => (
         <Rise key={i} index={i} step={70}>
           {k}
@@ -563,121 +915,129 @@ export default function PlayerProfile() {
   );
   const two = (l: ReactNode[], r: ReactNode[]) => (
     <Columns weights={[1, 1]} gap={space.lg} key={tab}>
-      <View>{l.filter(Boolean)}</View>
-      <View>{r.filter(Boolean)}</View>
+      <View>{l.filter(Boolean).map((k, i) => <View key={i}>{k}</View>)}</View>
+      <View>{r.filter(Boolean).map((k, i) => <View key={i}>{k}</View>)}</View>
     </Columns>
   );
   const content =
     tab === 'overview'
       ? wide
-        ? two([sections.form, sections.ratings, sections.bigHits], [sections.marks, sections.rivals, sections.fielding])
-        : pane([sections.form, sections.ratings, sections.marks, sections.rivals, sections.bigHits, sections.fielding])
+        ? two([sections.glance, sections.form, sections.ratings], [sections.marks, sections.rivals, sections.fielding])
+        : pane([sections.glance, sections.form, sections.ratings, sections.marks, sections.rivals, sections.fielding])
       : tab === 'batting'
         ? wide
-          ? two([sections.bat], [sections.batBreak])
-          : pane([sections.bat, sections.batBreak])
+          ? two([sections.batHero, sections.inningsChart, sections.dismissals], [sections.shots, sections.batRuns, sections.bigHits])
+          : pane([sections.batHero, sections.inningsChart, sections.shots, sections.batRuns, sections.dismissals, sections.bigHits])
         : tab === 'bowling'
           ? wide
-            ? two([sections.bowl], [sections.bowlBreak])
-            : pane([sections.bowl, sections.bowlBreak])
-          : pane([sections.matches]);
-  const pad = wide ? layout.gutter : space.lg;
+            ? two([sections.bowlHero, sections.spells], [sections.took, sections.bowlRuns])
+            : pane([sections.bowlHero, sections.spells, sections.took, sections.bowlRuns])
+          : wide
+            ? <View key={tab} style={{ maxWidth: 720 }}>{sections.record}{sections.matches}</View>
+            : pane([sections.record, sections.matches]);
+
+  const teamPill =
+    team === COMMON_TEAM ? (
+      // The common player has no one side: a label, not a link to an empty page.
+      <MetaPill onTint icon="people" label={team} />
+    ) : (
+      <PressableScale scaleTo={0.95} hitSlop={10} onPress={() => router.push({ pathname: '/team/[name]', params: { name: team } })} accessibilityLabel={`${team} team page`} style={styles.teamPill}>
+        <TeamCrest name={team} size={18} />
+        <Text style={styles.teamPillText} numberOfLines={1}>
+          {team}
+        </Text>
+        <Icon name="chevron-forward" size={12} color="#FFFFFF" />
+      </PressableScale>
+    );
+
+  const hero = (
+    <View style={styles.heroBare}>
+      <View style={styles.topBar}>
+        <GlassButton icon="chevron-back" label="Back" onPress={goBack} />
+        <View style={{ flex: 1 }} />
+        <PressableScale scaleTo={0.94} accessibilityLabel={`Compare ${c.name} with another player`} onPress={() => router.push({ pathname: '/compare', params: { a: c.key } })}>
+          <Glass tone="onColor" style={styles.glassPill}>
+            <Icon name="git-compare-outline" size={17} color="#FFFFFF" />
+            <Text style={styles.glassPillText}>Compare</Text>
+          </Glass>
+        </PressableScale>
+        {admin && regular && (
+          <GlassButton icon="camera-outline" label={photo ? 'Change photo' : 'Add photo'} onPress={() => void choosePhoto()} />
+        )}
+      </View>
+      <View style={[styles.who, wide && { flexDirection: 'row', alignItems: 'center', gap: space.xl }]}>
+        <PlayerFigure
+          photo={photo}
+          width={wide ? 190 : 150}
+          height={wide ? 220 : 176}
+          fallback={
+            <Glass tone="onColor" style={[styles.ring, wide && styles.ringWide]}>
+              <PlayerAvatar name={c.name} size={wide ? 152 : 120} />
+            </Glass>
+          }
+        />
+        <View style={{ gap: space.md, flexShrink: 1 }}>
+          <Text style={[styles.name, longestWord(c.name) > 10 && styles.nameLong, wide && styles.nameWide]} numberOfLines={2} accessibilityRole="header">
+            {c.name}
+          </Text>
+          <View style={styles.pills}>
+            {teamPill}
+            <MetaPill onTint icon={role === 'Bowler' ? 'baseball' : role === 'Fielder' ? 'hand-left' : 'cricket'} label={role} />
+            {rated.form !== null && <MetaPill onTint icon="flame" label={`Form ${rated.form.toFixed(1)}`} />}
+          </View>
+        </View>
+      </View>
+      <View accessibilityLabel={`${c.batting.runs} career runs`}>
+        <View style={styles.figRow}>
+          <CountUp value={c.batting.runs} style={[styles.heroFig, wide && styles.heroFigWide]} />
+          <Text style={styles.heroFigUnit}>runs</Text>
+        </View>
+      </View>
+      <Glass tone="onColor" style={[styles.heroGlass, wide && { maxWidth: 560 }]}>
+        <StatRow
+          onTint
+          size={24}
+          items={[
+            { value: String(c.matches), label: 'Matches' },
+            { value: String(wins), label: 'Wins' },
+            { value: String(c.bowling.wickets), label: 'Wickets' },
+          ]}
+        />
+      </Glass>
+    </View>
+  );
 
   return (
     <PageToneProvider value={tone}>
-      <Screen>
-        {back}
-        <ScrollView stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: insets.bottom + space.xxl }} showsVerticalScrollIndicator={false}>
-          <View style={{ paddingHorizontal: pad }}>
-            <Page>
-              <LinearGradient colors={side.hero} start={{ x: 0, y: 0 }} end={{ x: wide ? 1 : 0, y: 1 }} style={[styles.hero, wide && styles.heroWide]}>
-                <OvalGround opacity={0.09} />
-                <PitchStripes tint="255,255,255" />
-                <Sheen />
-                <View style={photo ? [styles.stage, wide && styles.stageWide] : styles.plain}>
-                  {photo && (
-                    // Their photo set into the corner, the shoulders and the left edge fading into the card.
-                    <View pointerEvents="none" style={[styles.portrait, wide && styles.portraitWide]}>
-                      <PlayerPhoto uri={photo} />
-                    </View>
-                  )}
-                  <View style={styles.heroTop}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      {team !== COMMON_TEAM && <TeamCrest name={team} size={24} />}
-                      {team === COMMON_TEAM ? (
-                        // The common player has no one side: a label, not a link to an empty page.
-                        <View style={[styles.teamTag, { backgroundColor: side.accent }]}>
-                          <Text style={[styles.teamTagText, { color: side.onAccent }]}>{team}</Text>
-                        </View>
-                      ) : (
-                        <PressableScale
-                          scaleTo={0.95}
-                          hitSlop={10}
-                          onPress={() => router.push({ pathname: '/team/[name]', params: { name: team } })}
-                          accessibilityLabel={`${team} team page`}
-                          style={[styles.teamTag, { backgroundColor: side.accent }]}
-                        >
-                          <Text style={[styles.teamTagText, { color: side.onAccent }]}>{team} ›</Text>
-                        </PressableScale>
-                      )}
-                    </View>
-                    <View style={{ flexDirection: 'row', gap: 5 }}>
-                      <View style={styles.formPill} accessibilityLabel={role}>
-                        <Text style={styles.formPillText}>{roleShort}</Text>
-                      </View>
-                      {rated.form !== null && (
-                        <View style={[styles.formPill, rated.form >= 8 && { backgroundColor: side.accent }]} accessibilityLabel={`Form ${rated.form.toFixed(1)} out of 10`}>
-                          <Text style={[styles.formPillText, rated.form >= 8 && { color: side.onAccent }]}>
-                            Form <Text style={styles.formPillValue}>{rated.form.toFixed(1)}</Text>
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                  </View>
-                  <Text
-                    style={[
-                      styles.name,
-                      photo ? [styles.nameOnPhoto, longestWord(c.name) > 10 && styles.nameOnPhotoLong] : longestWord(c.name) > 10 && styles.nameLong,
-                      wide && styles.nameWide,
-                      wide && photo && { maxWidth: '62%' },
-                    ]}
-                    numberOfLines={2}
-                  >
-                    {c.name}
-                  </Text>
-                </View>
-                <View style={[styles.heroStats, photo && { marginTop: space.md }, wide && styles.heroStatsWide]}>
-                  {[
-                    ['Matches', c.matches, colors.gold],
-                    ['Wins', wins, hero.text],
-                    ['Runs', c.batting.runs, hero.text],
-                    ['Wickets', c.bowling.wickets, hero.text],
-                  ].map(([label, value, col], i) => (
-                    <View key={label as string} style={[styles.heroStat, i > 0 && styles.heroStatLine]}>
-                      <CountUp value={Number(value)} delay={i * 120} style={[styles.heroValue, { color: col as string }, wide && { fontSize: 34, lineHeight: 38 }]} />
-                      <Text style={styles.heroLabel}>{label as string}</Text>
-                    </View>
-                  ))}
-                </View>
-              </LinearGradient>
-              {years.length > 1 && (
-                <View style={{ marginTop: space.md }}>
-                  <YearChips years={years} value={year} onChange={setYear} />
-                </View>
-              )}
-            </Page>
-          </View>
-          <View style={styles.tabWrap}>
-            <View style={{ paddingHorizontal: pad }}>
-              <Page>
-                <TabBar value={tab} onChange={setTab} />
-              </Page>
+      <Screen style={{ paddingTop: 0 }}>
+        <Animated.ScrollView
+          contentContainerStyle={{ paddingHorizontal: pad, paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.xxl }}
+          showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: Platform.OS !== 'web' })}
+        >
+          <Flood motif="bandhani" tint={tint} height={insets.top + (wide ? 560 : 680)} />
+          <Page>
+            {hero}
+            {years.length > 1 && (
+              <View style={{ marginTop: space.lg }}>
+                <YearChips years={years} value={year} onChange={setYear} />
+              </View>
+            )}
+            <View style={styles.tabs} accessibilityRole="tablist">
+              <Segmented options={TABS} value={tab} onChange={setTab} />
             </View>
-          </View>
-          <View style={{ paddingHorizontal: pad, paddingTop: space.sm }}>
-            <Page>{content}</Page>
-          </View>
-        </ScrollView>
+            {content}
+          </Page>
+        </Animated.ScrollView>
+        <ScrollEdgeBar
+          y={scrollY}
+          from={wide ? 200 : 260}
+          title={c.name}
+          left={<IconButton icon="chevron-back" label="Back" onPress={goBack} />}
+          right={<IconButton icon="git-compare-outline" label={`Compare ${c.name} with another player`} onPress={() => router.push({ pathname: '/compare', params: { a: c.key } })} />}
+        />
+        {toast.element}
       </Screen>
     </PageToneProvider>
   );
@@ -686,144 +1046,127 @@ export default function PlayerProfile() {
 /** A long word (a surname like Bhattacharjee) gets smaller type, so it fits on its line rather than being cut. */
 const longestWord = (name: string) => Math.max(...name.split(/\s+/).map((w) => w.length));
 
-/** Fades the portrait's shoulders and its left edge into the card (the browser's mask; elsewhere it shows as is). */
-const PORTRAIT_FADE = (Platform.OS === 'web'
-  ? {
-      maskImage: 'linear-gradient(to bottom, #000 62%, transparent 100%), linear-gradient(to right, transparent 0%, #000 22%)',
-      maskComposite: 'intersect',
-      WebkitMaskImage: 'linear-gradient(to bottom, #000 62%, transparent 100%), linear-gradient(to right, transparent 0%, #000 22%)',
-      WebkitMaskComposite: 'source-in',
-    }
-  : {}) as object;
-
 const styles = StyleSheet.create({
-  brGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  brTile: { flexGrow: 1, flexBasis: '30%', minWidth: 96, padding: space.md, borderRadius: radius.md, backgroundColor: colors.surfaceHi, borderWidth: 1, borderColor: colors.border },
-  brDot: { width: 8, height: 8, borderRadius: 4 },
-  brLabel: { color: colors.muted, fontSize: 12, fontFamily: font.semibold, flexShrink: 1 },
-  brValue: { color: colors.text, fontFamily: font.posterBlack, fontSize: 26, lineHeight: 30, marginTop: 4, ...type.num },
-  brShare: { color: colors.faint, fontSize: 11, fontFamily: font.medium },
-  plain: { alignSelf: 'stretch' },
-  heroWide: { padding: space.xxl, minHeight: 300 },
-  stageWide: { height: 220 },
-  portraitWide: { top: -space.xxl, right: 0, width: 300, height: 252 },
-  nameWide: { fontSize: 64, lineHeight: 70, letterSpacing: -2 },
-  tabWrap: { backgroundColor: colors.bg, paddingTop: space.sm },
-  tabs: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, height: 48, marginBottom: space.sm, ...edge },
-  tab: { height: 46, alignItems: 'center', justifyContent: 'center' },
-  tabText: { color: colors.muted, fontSize: 13, fontFamily: font.semibold },
-  tabLine: { position: 'absolute', bottom: 0, left: 0, height: 3, borderRadius: 2, backgroundColor: colors.accent },
-  takeaway: { color: colors.text, fontSize: 14, fontFamily: font.bold },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  plainBar: { flexDirection: 'row', paddingHorizontal: space.lg, paddingVertical: space.sm },
+  missing: { color: colors.muted, textAlign: 'center', marginTop: space.xxl, fontSize: 15, ...font.medium },
+  center: { alignItems: 'center', justifyContent: 'center' },
+
+  // The flood: white type on their side's colour.
+  heroBare: { gap: space.xl, paddingBottom: space.sm },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  glassPill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: space.lg, borderRadius: 22 },
+  glassPillText: { color: '#FFFFFF', fontSize: 15, ...font.semibold },
+  who: { gap: space.lg },
+  ring: { width: 136, height: 136, borderRadius: 68, alignItems: 'center', justifyContent: 'center' },
+  ringWide: { width: 172, height: 172, borderRadius: 86 },
+  name: { color: '#FFFFFF', fontSize: 44, lineHeight: 48, ...font.heavy, letterSpacing: -1.6 },
+  nameLong: { fontSize: 36, lineHeight: 40, letterSpacing: -1.2 },
+  nameWide: { fontSize: 60, lineHeight: 64, letterSpacing: -2.4 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  teamPill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 26, paddingLeft: 4, paddingRight: 10, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.2)', maxWidth: 220 },
+  teamPillText: { color: '#FFFFFF', fontSize: 12, ...font.semibold, flexShrink: 1 },
+  figRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm, marginTop: -space.md },
+  heroFig: { color: '#FFFFFF', fontSize: 104, lineHeight: 108, ...font.heavy, letterSpacing: -4.5, ...type.num },
+  heroFigWide: { fontSize: 120, lineHeight: 124, letterSpacing: -5 },
+  heroFigUnit: { color: 'rgba(255,255,255,0.7)', fontSize: 24, ...font.heavy, letterSpacing: -0.5, marginBottom: 18 },
+  heroGlass: { borderRadius: 22, padding: space.lg, marginTop: -space.sm },
+
+  tabs: { marginTop: space.xl + 8 },
+
+  // Bento tiles, as on Home.
+  bento: { gap: space.sm },
+  bentoRow: { flexDirection: 'row', gap: space.sm },
+  bentoCol: { flex: 1, gap: space.sm },
+  tile: { backgroundColor: colors.surface, borderRadius: 24, padding: space.lg, gap: 4, justifyContent: 'center' },
+  tileTall: { flex: 1, minHeight: 216, justifyContent: 'flex-start' },
+  tileGold: { backgroundColor: colors.goldDim },
+  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  tileLabel: { color: colors.muted, fontSize: 13, ...font.semibold },
+  tileHuge: { color: colors.text, fontSize: 64, lineHeight: 70, ...font.heavy, letterSpacing: -2.6, ...type.num, marginTop: 2 },
+  tileBig: { color: colors.text, fontSize: 30, lineHeight: 36, ...font.heavy, letterSpacing: -1, ...type.num },
+  tileFoot: { color: colors.faint, fontSize: 13, ...font.medium },
+  ringTile: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
+  ringSmall: { color: colors.text, fontSize: 13, ...font.heavy, letterSpacing: -0.4, ...type.num },
+  ringTiny: { color: colors.text, fontSize: 13, ...font.heavy, ...type.num },
+  ringMid: { color: colors.text, fontSize: 30, lineHeight: 34, ...font.heavy, letterSpacing: -1, ...type.num },
+  ringFoot: { color: colors.text, fontSize: 20, ...font.bold, ...type.num, marginTop: 2 },
+  miniPair: { flexDirection: 'row', gap: space.xl },
+  miniValue: { color: colors.text, fontSize: 20, ...font.heavy, letterSpacing: -0.5, ...type.num },
+  miniLabel: { color: colors.faint, fontSize: 12, ...font.medium },
+
+  // Cards: a surface with a drawing in it.
+  card: { backgroundColor: colors.surface, borderRadius: 24, padding: space.lg },
+  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  cardBig: { color: colors.text, fontSize: 34, lineHeight: 40, ...font.heavy, letterSpacing: -1.2, ...type.num },
+  cardUnit: { color: colors.faint, fontSize: 17, ...font.bold, letterSpacing: 0 },
+  cardFoot: { marginTop: space.md, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  footStat: { color: colors.muted, fontSize: 13, ...font.medium },
+  footStatNum: { color: colors.text, fontSize: 17, ...font.heavy, ...type.num },
+  formScore: { alignItems: 'center' },
+  heroCard: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingVertical: space.xl },
+  heroCardFig: { color: colors.text, fontSize: 64, lineHeight: 70, ...font.heavy, letterSpacing: -2.6, ...type.num },
+  vRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: colors.border },
+
+  // Bars, one per match.
+  barsRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, position: 'relative' },
+  barCol: { alignItems: 'center' },
+  barTop: { height: 18, color: colors.muted, fontSize: 11, lineHeight: 16, ...font.semibold, ...type.num },
+  barTrack: { width: '100%', maxWidth: 26, justifyContent: 'flex-end' },
+  bar: { width: '100%', borderRadius: 999 },
+  resDot: { alignItems: 'center', justifyContent: 'center' },
+  resLetter: { ...font.heavy, lineHeight: 14 },
+
+  // A stacked bar and its key.
+  stack: { flexDirection: 'row', height: 14, borderRadius: 7, overflow: 'hidden', gap: 2 },
+  keyGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.md },
+  keyItem: { flexGrow: 1, flexBasis: '30%', minWidth: 64, gap: 1 },
+  keyHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  keyLabel: { color: colors.muted, fontSize: 13, ...font.semibold, flexShrink: 1 },
+  keyValue: { color: colors.text, fontSize: 22, lineHeight: 28, ...font.heavy, letterSpacing: -0.6, ...type.num },
+  keyShare: { color: colors.faint, fontSize: 12, ...font.medium, ...type.num },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  brTrack: { height: 8, borderRadius: 4, backgroundColor: colors.surfaceHi, overflow: 'hidden' },
-  brFill: { height: 8, borderRadius: 4 },
-  plaque: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gold, backgroundColor: colors.surface, overflow: 'hidden', ...edge },
-  plaqueIcon: { width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldDim },
-  plaqueTitle: { color: colors.gold, fontSize: 15, fontFamily: font.posterBlack, letterSpacing: -0.2 },
-  ticket: { flexDirection: 'row', alignItems: 'stretch', backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', ...edge },
-  stub: { width: 64, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHi, gap: 1 },
-  stubBig: { fontFamily: font.posterBlack, fontSize: 24, lineHeight: 26 },
-  stubSmall: { ...type.label, fontSize: 9 },
-  perf: { width: 0, borderLeftWidth: 1.5, borderStyle: 'dashed', borderColor: colors.borderHi, marginVertical: 6 },
-  fig: { color: colors.muted, fontSize: 13, fontFamily: font.bold, ...type.num },
-  figKey: { color: colors.faint, fontSize: 10, fontFamily: font.heavy, letterSpacing: 0.5 },
-  heroStatLine: { borderLeftWidth: 1, borderLeftColor: hero.ink(0.1) },
-  heroStatsWide: { alignSelf: 'flex-start', width: '100%', maxWidth: 560, paddingHorizontal: space.md, zIndex: 1 },
-  wideCols: { flexDirection: 'row', gap: space.lg, alignItems: 'flex-start' },
-  wideCol: { flex: 1, minWidth: 0 },
-  // With a photo: a fixed stage the photo fills on the right; the tags at the top, the name at the foot over the faded shoulders.
-  stage: { alignSelf: 'stretch', height: 168, justifyContent: 'space-between' },
-  portrait: { position: 'absolute', top: -space.xl, right: 0, width: 190, height: 192 },
-  nameOnPhoto: { fontSize: 36, lineHeight: 40, letterSpacing: -1, marginTop: 0, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 14, textShadowOffset: { width: 0, height: 2 } },
-  nameOnPhotoLong: { fontSize: 30, lineHeight: 34 },
-  nameLong: { fontSize: 38, lineHeight: 44 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingVertical: space.sm },
-  missing: { color: colors.muted, textAlign: 'center', marginTop: space.xxl },
-  hero: {
-    borderRadius: radius.xl,
-    padding: space.xl,
-    alignItems: 'flex-start',
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: hero.line,
-  },
-  name: { fontFamily: font.posterBlack, fontSize: 49, lineHeight: 55, color: hero.text, letterSpacing: -1.5, marginTop: space.lg, alignSelf: 'stretch' },
-  // The team, and their form under it, the same size.
-  heroTop: { alignSelf: 'flex-start', alignItems: 'flex-start', gap: 6 },
-  formPill: { flexDirection: 'row', alignItems: 'center', height: 20, paddingHorizontal: 7, borderRadius: 7, backgroundColor: hero.ink(0.12) },
-  formPillText: { ...type.label, fontSize: 10, letterSpacing: 0.6, color: hero.text },
-  formPillValue: { fontFamily: font.heavy, letterSpacing: 0, ...type.num },
-  teamTag: { alignSelf: 'flex-start', backgroundColor: colors.accent, paddingHorizontal: 7, height: 20, borderRadius: 7, justifyContent: 'center', transform: [{ skewX: '-8deg' }] },
-  teamTagText: { ...type.label, fontSize: 10, letterSpacing: 0.6, color: colors.onAccent },
-  // On the dark panel in either theme: a darker strip and the night greys, so it reads in Day mode too.
-  heroStats: {
-    flexDirection: 'row',
-    alignSelf: 'stretch',
-    marginTop: space.xl,
-    ...glass,
-    borderRadius: radius.md,
-    paddingVertical: space.md,
-  },
-  heroStat: { flex: 1, alignItems: 'center' },
-  heroValue: { color: hero.text, fontSize: 28, lineHeight: 31, fontFamily: font.posterBlack, ...type.num },
-  heroLabel: { ...type.label, fontSize: 9, color: hero.muted, marginTop: 2 },
-  compare: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: colors.surfaceHi, borderWidth: 1, borderColor: colors.border },
-  compareText: { color: colors.text, fontSize: 13, fontFamily: font.bold },
-  duel: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md },
-  duelHead: { ...type.label, color: colors.muted, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xs },
-  duelOuts: { color: colors.danger, fontSize: 22, fontFamily: font.posterBlack, ...type.num },
-  duelUnit: { fontSize: 14, fontFamily: font.poster },
-  form: { flexDirection: 'row', gap: space.sm },
-  formChip: {
-    minWidth: 52,
-    height: 44,
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  formHot: { borderColor: colors.gold, backgroundColor: colors.goldDim },
-  formHint: { color: colors.faint, fontSize: 12, fontFamily: font.medium },
-  formCard: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 160, paddingBottom: space.md },
-  formCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
-  formTrack: { height: 90, width: '100%', maxWidth: 24, marginTop: 4, justifyContent: 'flex-end' },
-  formBar: { width: '100%', borderRadius: 6, backgroundColor: ink(0.25) },
-  formVs: { color: colors.faint, fontSize: 9, fontFamily: font.bold, marginTop: 4 },
-  formText: { color: colors.text, fontSize: 16, fontFamily: font.posterBlack, ...type.num },
-  tiles: { gap: space.sm },
-  tileRow: { flexDirection: 'row', gap: space.sm },
-  tileGap: { flex: 1 },
-  tile: {
-    flex: 1,
-    minWidth: 0,
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingVertical: space.md,
-    paddingHorizontal: space.md,
-  },
-  tileHero: { borderColor: colors.accent, backgroundColor: colors.accentDim },
-  tileValue: { color: colors.text, fontSize: 28, lineHeight: 31, fontFamily: font.posterBlack, ...type.num },
-  tileLabel: { color: colors.muted, fontSize: 12, fontFamily: font.semibold, marginTop: 2 },
-  none: { color: colors.muted, fontSize: 14 , fontFamily: font.regular},
-  matchRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md },
-  matchBorder: { borderTopWidth: 1, borderTopColor: colors.border },
-  result: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: colors.surfaceHi,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  resultText: { color: colors.muted, fontFamily: font.heavy, fontSize: 13 },
-  matchTitle: { color: colors.text, fontSize: 15, fontFamily: font.bold },
-  matchDate: { color: colors.faint, fontSize: 12, fontFamily: font.regular, marginTop: 1 },
-  matchFigures: { color: colors.muted, fontSize: 13, fontFamily: font.bold, ...type.num },
+
+  // A donut and its key.
+  donutCard: { flexDirection: 'row', alignItems: 'center', gap: space.xl },
+  donutKey: { flex: 1, gap: space.sm },
+  donutRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  donutLabel: { flex: 1, color: colors.text, fontSize: 15, ...font.medium },
+  donutValue: { color: colors.text, fontSize: 17, ...font.heavy, ...type.num },
+
+  // Milestones: gold plaques in a row.
+  bleed: { marginHorizontal: -space.lg },
+  plaques: { gap: space.sm, paddingHorizontal: space.lg },
+  plaque: { width: 128, borderRadius: 24, padding: space.lg, backgroundColor: colors.goldDim, gap: 2 },
+  plaqueBig: { color: colors.gold, fontSize: 34, lineHeight: 40, ...font.heavy, letterSpacing: -1.2, ...type.num, marginTop: space.sm },
+  plaqueSmall: { color: colors.text, fontSize: 13, ...font.semibold },
+  plaqueFoot: { color: colors.faint, fontSize: 12, ...font.medium },
+
+  // Rivals: avatars with a count of dismissals.
+  duels: { gap: space.md, paddingHorizontal: space.lg },
+  duel: { width: 68, alignItems: 'center', gap: 2 },
+  duelBadge: { position: 'absolute', right: -6, bottom: -2, minWidth: 26, height: 22, paddingHorizontal: 5, borderRadius: 11, backgroundColor: colors.danger, borderWidth: 2, borderColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  duelBadgeText: { color: colors.surface, fontSize: 11, ...font.heavy, ...type.num },
+  duelName: { color: colors.text, fontSize: 13, ...font.semibold, marginTop: 6 },
+  duelSub: { color: colors.faint, fontSize: 11, ...font.medium, ...type.num },
+
+  // Matches.
+  recordRow: { flexDirection: 'row' },
+  recordNum: { fontSize: 34, lineHeight: 40, ...font.heavy, letterSpacing: -1.2, ...type.num },
+  monthHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingRight: 2 },
+  monthRecord: { color: colors.faint, fontSize: 13, ...font.bold, ...type.num },
+  group: { backgroundColor: colors.surface, borderRadius: 22, overflow: 'hidden' },
+  groupHead: { color: colors.muted, fontSize: 15, ...font.semibold, marginBottom: space.sm, paddingHorizontal: 2 },
+  colHeads: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm },
+  colHead: { color: colors.faint, fontSize: 11, ...font.semibold, textAlign: 'right' },
+  matchRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 60 },
+  crestBadge: { position: 'absolute', right: -5, bottom: -4, borderRadius: 11, borderWidth: 2, borderColor: colors.surface, backgroundColor: colors.surface },
+  matchOpp: { color: colors.text, fontSize: 15, ...font.semibold, marginLeft: 4 },
+  hair: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: 64 },
+  rowSub: { color: colors.faint, fontSize: 13, ...font.regular, marginTop: 1, marginLeft: 4 },
+  figCol: { width: 62, alignItems: 'flex-end' },
+  figColNarrow: { width: 48, alignItems: 'flex-end' },
+  fig: { color: colors.text, fontSize: 19, ...font.heavy, letterSpacing: -0.5, ...type.num },
+  figSub: { color: colors.faint, fontSize: 12, ...font.semibold, letterSpacing: 0 },
+  figNone: { color: colors.faint, fontSize: 17, ...font.medium },
+  none: { color: colors.muted, fontSize: 15, ...font.regular },
 });

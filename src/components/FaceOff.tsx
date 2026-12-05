@@ -4,7 +4,6 @@ import { StyleSheet, Text, View } from 'react-native';
 import { verdict, type Matchup, type RivalryContext } from '../engine/records.ts';
 import { colors, edge, font, gradients, hero, isDay, radius, space, type } from '../theme.ts';
 import { PlayerAvatar } from './Avatar.tsx';
-import { OvalGround } from './cricket.tsx';
 import { Tug } from './motion.tsx';
 import { PressableScale } from './ui.tsx';
 
@@ -14,7 +13,7 @@ const openRivalry = (m: Matchup) => () => router.push({ pathname: '/rivalry', pa
 export function VsCoin({ size = 28 }: { size?: number }) {
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldDim, borderWidth: 1.5, borderColor: colors.gold }}>
-      <Text style={{ fontFamily: font.posterBlack, fontSize: size * 0.4, color: isDay ? colors.gold : hero.gold, letterSpacing: -0.3 }}>VS</Text>
+      <Text style={{ ...font.posterBlack, fontSize: size * 0.4, color: isDay ? colors.gold : hero.gold }}>VS</Text>
     </View>
   );
 }
@@ -27,7 +26,7 @@ export function FaceOff({ m, big, ctx }: { m: Matchup; big?: boolean; ctx?: Riva
   const tone = v.side === 'batter' ? colors.accent : v.side === 'bowler' ? colors.violet : colors.faint;
   const batInk = big ? hero.accent : colors.accentInk;
   const bowlInk = big ? hero.violet : colors.violet;
-  const tag = v.early ? 'EARLY' : v.side === 'even' ? 'EVEN' : v.side === 'batter' ? 'BAT WINS' : 'BALL WINS';
+  const tag = v.early ? 'Early' : v.side === 'even' ? 'Even' : v.side === 'batter' ? 'Bat wins' : 'Ball wins';
   const av = big ? 52 : 38;
   const body = (
     <>
@@ -55,7 +54,7 @@ export function FaceOff({ m, big, ctx }: { m: Matchup; big?: boolean; ctx?: Riva
         </View>
         <Text style={[styles.end, { color: bowlInk }]}>BALL</Text>
       </View>
-      <Text style={[styles.title, big && { color: hero.text, fontSize: 18 }]} numberOfLines={2}>
+      <Text style={[styles.title, big && { color: hero.text, fontSize: 17 }]} numberOfLines={2}>
         {v.title}
       </Text>
       <View style={styles.foot}>
@@ -73,7 +72,6 @@ export function FaceOff({ m, big, ctx }: { m: Matchup; big?: boolean; ctx?: Riva
       {big && (
         <>
           <LinearGradient pointerEvents="none" colors={gradients.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-          <OvalGround opacity={0.07} />
         </>
       )}
       {body}
@@ -86,18 +84,18 @@ const styles = StyleSheet.create({
   faceBig: { borderColor: hero.line, padding: space.lg, gap: space.md, borderRadius: radius.xl },
   names: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: space.sm },
   side: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2 },
-  role: { ...type.label, fontSize: 9, color: colors.faint, marginTop: 4 },
-  name: { fontFamily: font.poster, fontSize: 16, lineHeight: 19, textAlign: 'center' },
-  nameBig: { fontFamily: font.posterBlack, fontSize: 20, lineHeight: 23 },
+  role: { ...type.label, fontSize: 11, color: colors.faint, marginTop: 4 },
+  name: { ...font.poster, fontSize: 16, lineHeight: 19, textAlign: 'center' },
+  nameBig: { ...font.posterBlack, fontSize: 20, lineHeight: 23 },
   barWrap: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  end: { fontSize: 9, fontFamily: font.heavy, letterSpacing: 1, width: 28, textAlign: 'center' },
+  end: { fontSize: 11, ...font.heavy, letterSpacing: 0, width: 28, textAlign: 'center' },
   tug: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.border },
   tugBat: { backgroundColor: colors.accent, borderRadius: 4 },
   tugBowl: { backgroundColor: colors.violet, borderRadius: 4 },
-  title: { color: colors.text, fontFamily: font.posterBlack, fontSize: 15, textAlign: 'center' },
+  title: { color: colors.text, ...font.posterBlack, fontSize: 15, textAlign: 'center' },
   foot: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  stats: { flex: 1, color: colors.muted, fontSize: 13, fontFamily: font.medium },
-  strong: { fontFamily: font.heavy, color: colors.text },
-  verdict: { borderRadius: radius.sm, paddingHorizontal: 7, paddingVertical: 3 },
-  verdictText: { color: colors.onAccent, fontSize: 10, fontFamily: font.heavy, letterSpacing: 0.8 },
+  stats: { flex: 1, color: colors.muted, fontSize: 13, ...font.medium },
+  strong: { ...font.heavy, color: colors.text },
+  verdict: { borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 4 },
+  verdictText: { color: colors.onAccent, fontSize: 11, ...font.heavy, letterSpacing: 0 },
 });

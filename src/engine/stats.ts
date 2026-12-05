@@ -84,6 +84,20 @@ export const bowlingAverage = (c: Career) => (c.bowling.wickets ? c.bowling.runs
 export const bestFigures = (c: Career) => (c.bowling.best ? `${c.bowling.best.wickets}/${c.bowling.best.runs}` : '–');
 export const bowlingOvers = (c: Career) => oversText(c.bowling.balls);
 
+/**
+ * The club's usual sides, as the app holds them now. A regular's side is the one they're listed in here, whichever
+ * side they turned out for last (a borrowed player, a mixed-up Sunday), so every screen names the same side for them.
+ * Set by the matches store; empty (last match wins) everywhere else, as in tests.
+ */
+let usualSides: Team[] = [];
+export function setUsualSides(sides: Team[]) {
+  usualSides = sides;
+}
+const usualSideOf = (name: string) => {
+  const n = name.trim().toLowerCase();
+  return usualSides.find((t) => t.players.some((p) => !p.common && p.name.trim().toLowerCase() === n))?.name.trim();
+};
+
 export function careerStats(matches: Match[]): Career[] {
   const careers = new Map<string, Career>();
 
@@ -182,6 +196,7 @@ export function careerStats(matches: Match[]): Career[] {
     }
   }
 
+  for (const c of careers.values()) if (c.team !== COMMON_TEAM) c.team = usualSideOf(c.name) ?? c.team;
   return [...careers.values()];
 }
 

@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../components/Icon.tsx';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -7,9 +7,9 @@ import { PlayerAvatar } from '../components/Avatar.tsx';
 import { Columns, Page, useLayout } from '../components/layout.tsx';
 import { NameSuggestions } from '../components/NameSuggestions.tsx';
 import { Stars } from '../components/Stars.tsx';
-import { CountUp, Rise } from '../components/motion.tsx';
+import { CountUp } from '../components/motion.tsx';
 import { RoleIcon, ROLE_NAME } from '../components/TeamsX.tsx';
-import { Button, Card, Chip, FadeIn, IconButton, PressableScale, Screen, SectionLabel, Segmented, ToggleRow, useToast, WideHead } from '../components/ui.tsx';
+import { BigTitle, Button, Card, Chip, FadeIn, IconButton, PressableScale, Screen, SectionLabel, Segmented, ToggleRow, useToast, WideHead } from '../components/ui.tsx';
 import { CATEGORIES, CATEGORY_LABEL, categoryOf, linkEmails, overall, ROLE_LABEL, type Category, type SquadPlayer } from '../engine/squad.ts';
 import type { Role } from '../engine/types.ts';
 import { MATCHES_TO_RATE, squadRatings, type PlayerRatings } from '../engine/ratings.ts';
@@ -39,7 +39,7 @@ function MatchRatings({ r, p, onChange }: { r: PlayerRatings | undefined; p: Squ
       {r && r.history.length > 0 ? (
         <RatingChips history={r.history} />
       ) : (
-        <Text style={styles.catHint}>No matches yet. A rating out of 10 comes after each one they play.</Text>
+        <Text style={styles.catHint}>Rated after their first match.</Text>
       )}
       <Text style={styles.catHint}>
         {rated
@@ -109,13 +109,13 @@ function PlayerRow({
             {r?.form != null && <FormBadge form={r.form} />}
           </View>
         </View>
-        <View style={{ alignItems: 'center', gap: 6 }}>
+        <View style={{ alignItems: 'center', gap: 8 }}>
           <View style={styles.badge}>
             <Text style={styles.badgeText}>{overall(shown).toFixed(1)}</Text>
           </View>
           {admin && (
             <View style={[styles.editPill, open && { backgroundColor: colors.accent }]}>
-              <Ionicons name={open ? 'checkmark' : 'create-outline'} size={13} color={open ? colors.onAccent : colors.text} />
+              <Icon name={open ? 'checkmark' : 'create-outline'} size={13} color={open ? colors.onAccent : colors.text} />
               <Text style={[styles.editText, open && { color: colors.onAccent }]}>{open ? 'Done' : 'Edit'}</Text>
             </View>
           )}
@@ -412,26 +412,32 @@ export default function SquadScreen() {
   const count = (r: Role) => squad.filter((p) => isRole(p, r)).length;
   const lead = (
     <View style={styles.summary}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-        <CountUp value={squad.length} style={styles.bigCount} />
-        <Text style={styles.bigLabel}>regulars in the club</Text>
+      {/* A bento of the club: the headcount tall on the left, a tile per role beside it. */}
+      <View style={styles.bento}>
+        <View style={[styles.tile, styles.tileTall]}>
+          <Text style={styles.tileLabel}>Regulars</Text>
+          <CountUp value={squad.length} style={styles.bigCount} />
+          <Text style={styles.hint}>in the club</Text>
+        </View>
+        <View style={styles.tileGrid}>
+          {ROLES.map((r) => (
+            <View key={r.value} style={[styles.tile, styles.tileSmall]}>
+              <RoleIcon role={r.value} size={22} />
+              <CountUp value={count(r.value)} delay={200} style={styles.roleN} />
+              <Text style={styles.tileLabel} numberOfLines={1} adjustsFontSizeToFit>
+                {r.label}
+              </Text>
+            </View>
+          ))}
+        </View>
       </View>
-      <View style={styles.roleCounts}>
-        {ROLES.map((r) => (
-          <View key={r.value} style={styles.roleCount}>
-            <RoleIcon role={r.value} size={22} />
-            <CountUp value={count(r.value)} delay={200} style={styles.roleN} />
-            <Text style={styles.hint}>{r.label}</Text>
-          </View>
-        ))}
-      </View>
-      <Text style={styles.lead}>Every match gives each of them a rating out of 10, and their stars come from those matches: they set them up for the auction.</Text>
+      <Text style={styles.lead}>Rated out of 10 by every match.</Text>
     </View>
   );
   const filters = (
     <View style={{ gap: space.sm }}>
       <View style={styles.search}>
-        <Ionicons name="search" size={17} color={colors.faint} />
+        <Icon name="search" size={17} color={colors.faint} />
         <TextInput
           value={q}
           onChangeText={setQ}
@@ -444,7 +450,7 @@ export default function SquadScreen() {
         />
         {q ? (
           <PressableScale hitSlop={10} scaleTo={0.85} accessibilityLabel="Clear search" onPress={() => setQ('')}>
-            <Ionicons name="close-circle" size={18} color={colors.faint} />
+            <Icon name="close-circle" size={18} color={colors.faint} />
           </PressableScale>
         ) : null}
       </View>
@@ -463,7 +469,7 @@ export default function SquadScreen() {
   const adminPanel = admin ? (
     <Card style={{ gap: space.md }}>
       <View style={styles.adminHead}>
-        <Ionicons name="lock-closed" size={13} color={colors.gold} />
+        <Icon name="lock-closed" size={13} color={colors.gold} />
         <Text style={styles.adminTag}>Admin only</Text>
         <Text style={styles.hint}>Add, edit and remove players</Text>
       </View>
@@ -474,11 +480,11 @@ export default function SquadScreen() {
       </View>
     </Card>
   ) : (
-    <Text style={styles.hint}>Everyone sees the squad. Only the club admin can add or change players.</Text>
+    <Text style={styles.hint}>Only the admin can change players.</Text>
   );
   const empty = sorted.length === 0 && (
     <Card style={{ alignItems: 'center', gap: space.sm }}>
-      <Ionicons name="search" size={26} color={colors.faint} />
+      <Icon name="search" size={26} color={colors.faint} />
       <Text style={styles.name}>No one matches</Text>
       <Text style={styles.hint}>Try another name, or clear the filters.</Text>
       <Chip label="Clear filters" onPress={() => (setQ(''), setRoleF(null), setTeamF(null))} />
@@ -551,18 +557,18 @@ export default function SquadScreen() {
               {label}
               {empty}
               {grid}
-              {admin && <Text style={styles.foot}>Renaming someone keeps their stats and photo under the new name.</Text>}
+              {admin && <Text style={styles.foot}>Renaming keeps stats and photo.</Text>}
             </Page>
           ) : (
             <View style={{ gap: space.md }}>
-              <Text style={styles.title}>The squad</Text>
+              <BigTitle title="The squad" sub={`${squad.length} players, rated by every match`} />
               {lead}
               {adminPanel}
               {filters}
               {label}
               {empty}
               <View style={{ gap: space.sm }}>{sorted.map(row)}</View>
-              {admin && <Text style={styles.foot}>Renaming someone keeps their stats and photo under the new name.</Text>}
+              {admin && <Text style={styles.foot}>Renaming keeps stats and photo.</Text>}
             </View>
           )}
         </ScrollView>
@@ -574,36 +580,42 @@ export default function SquadScreen() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', paddingHorizontal: space.lg, paddingVertical: space.sm },
-  title: { fontFamily: font.posterBlack, fontSize: 38, lineHeight: 42, color: colors.text, letterSpacing: -1.4 },
+  title: { ...font.posterBlack, fontSize: 34, lineHeight: 42, color: colors.text },
   leadWide: { maxWidth: 680 },
   gridLine: { flexDirection: 'row', gap: space.sm, alignItems: 'stretch' },
   gridCell: { flex: 1, minWidth: 0 },
   editorWide: { gap: space.md, borderColor: colors.accent },
   editorHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  editorTitle: { flex: 1, color: colors.text, fontSize: 22, fontFamily: font.posterBlack, letterSpacing: -0.6 },
-  lead: { color: colors.muted, fontSize: 13, fontFamily: font.medium, lineHeight: 19 },
-  hint: { color: colors.faint, fontSize: 12, fontFamily: font.medium },
+  editorTitle: { flex: 1, color: colors.text, fontSize: 22, ...font.posterBlack },
+  lead: { color: colors.muted, fontSize: 13, ...font.medium, lineHeight: 19 },
+  hint: { color: colors.faint, fontSize: 12, ...font.medium },
   addCard: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   summary: { gap: space.md },
-  bigCount: { color: colors.text, fontSize: 56, lineHeight: 58, fontFamily: font.posterBlack, letterSpacing: -2, ...type.num },
-  bigLabel: { color: colors.muted, fontSize: 15, fontFamily: font.semibold, marginBottom: 8 },
+  bigCount: { color: colors.text, fontSize: 64, lineHeight: 68, letterSpacing: -2.5, ...font.heavy, ...type.num },
+  bento: { flexDirection: 'row', gap: space.sm },
+  tile: { backgroundColor: colors.surface, borderRadius: 24, padding: space.lg, gap: 4 },
+  tileTall: { flex: 1, justifyContent: 'flex-end' },
+  tileGrid: { flex: 1.3, flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  tileSmall: { width: '47%', flexGrow: 1, padding: space.md },
+  tileLabel: { color: colors.muted, fontSize: 13, ...font.semibold },
+  bigLabel: { color: colors.muted, fontSize: 15, ...font.semibold, marginBottom: 8 },
   roleCounts: { flexDirection: 'row', gap: space.lg, flexWrap: 'wrap' },
-  roleCount: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  roleN: { color: colors.text, fontSize: 18, fontFamily: font.posterBlack, ...type.num },
+  roleCount: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  roleN: { color: colors.text, fontSize: 26, lineHeight: 30, letterSpacing: -0.8, ...font.heavy, ...type.num, marginTop: 4 },
   search: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 48, paddingHorizontal: space.md, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderHi },
-  searchInput: { flex: 1, minWidth: 0, color: colors.text, fontSize: 15, fontFamily: font.medium, height: 46 },
+  searchInput: { flex: 1, minWidth: 0, color: colors.text, fontSize: 15, ...font.medium, height: 46 },
   chipRow: { gap: space.sm, alignItems: 'center', paddingRight: space.md },
   chipGap: { width: 1, height: 22, backgroundColor: colors.borderHi, marginHorizontal: 2 },
-  adminHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  adminHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   adminTag: { ...type.label, color: colors.gold },
   rank: { position: 'absolute', left: -4, top: -4, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHi, borderWidth: 1, borderColor: colors.borderHi },
-  rankText: { color: colors.muted, fontSize: 10, fontFamily: font.heavy, ...type.num },
-  editPill: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28, paddingHorizontal: 9, borderRadius: radius.pill, backgroundColor: colors.surfaceHi, borderWidth: 1, borderColor: colors.borderHi },
-  editText: { color: colors.text, fontSize: 12, fontFamily: font.bold },
+  rankText: { color: colors.muted, fontSize: 11, ...font.heavy, ...type.num },
+  editPill: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28, paddingHorizontal: 8, borderRadius: radius.pill, backgroundColor: colors.surfaceHi, borderWidth: 1, borderColor: colors.borderHi },
+  editText: { color: colors.text, fontSize: 12, ...font.bold },
   input: {
     color: colors.text,
     fontSize: 15,
-    fontFamily: font.medium,
+    ...font.medium,
     backgroundColor: colors.bg,
     borderRadius: radius.sm,
     borderWidth: 1,
@@ -617,16 +629,16 @@ const styles = StyleSheet.create({
   rowOpen: { borderColor: colors.accent },
   rowHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md },
   badge: { width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.accentDim, alignItems: 'center', justifyContent: 'center' },
-  badgeText: { fontFamily: font.posterBlack, fontSize: 16, color: colors.accentInk, ...type.num },
-  name: { color: colors.text, fontSize: 16, fontFamily: font.bold },
-  wk: { color: colors.cyan, fontSize: 11, fontFamily: font.heavy },
-  mini: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: 3, flexWrap: 'wrap' },
-  cat: { backgroundColor: colors.goldDim, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1 },
-  catText: { color: colors.gold, fontSize: 10, fontFamily: font.heavy, letterSpacing: 0.5 },
-  catHint: { color: colors.faint, fontSize: 12, fontFamily: font.regular },
-  miniText: { color: colors.muted, fontSize: 12, fontFamily: font.medium },
+  badgeText: { ...font.posterBlack, fontSize: 16, color: colors.accentInk, ...type.num },
+  name: { color: colors.text, fontSize: 16, ...font.bold },
+  wk: { color: colors.cyan, fontSize: 11, ...font.heavy },
+  mini: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: 4, flexWrap: 'wrap' },
+  cat: { backgroundColor: colors.goldDim, borderRadius: 4, paddingHorizontal: 8, paddingVertical: 1 },
+  catText: { color: colors.gold, fontSize: 11, ...font.heavy, letterSpacing: 0.5 },
+  catHint: { color: colors.faint, fontSize: 12, ...font.regular },
+  miniText: { color: colors.muted, fontSize: 12, ...font.medium },
   editor: { gap: space.md, padding: space.md, paddingTop: 0 },
   rateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  rateLabel: { color: colors.text, fontSize: 14, fontFamily: font.semibold },
-  foot: { color: colors.faint, fontSize: 12, fontFamily: font.regular, marginTop: space.lg, textAlign: 'center' },
+  rateLabel: { color: colors.text, fontSize: 15, ...font.semibold },
+  foot: { color: colors.faint, fontSize: 12, ...font.regular, marginTop: space.lg, textAlign: 'center' },
 });

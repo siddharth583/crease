@@ -1,5 +1,5 @@
 import { inPlay, UNUSED_EXTRAS, UNUSED_WICKETS } from '../engine/clubRules.ts';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './Icon.tsx';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ballView, couldComeIn, creaseAt, laterArrival, notOutAt, retiredHurtAt, fairBalls, playerName, type InningsState, type OverBall } from '../engine/engine.ts';
@@ -156,7 +156,7 @@ export function OverEditSheet({
               <View key={i} style={[styles.pip, i < fair && { backgroundColor: fair > 6 ? colors.danger : colors.accent }]} />
             ))}
           </View>
-          {need ? <Text style={styles.need}>{need}</Text> : <Text style={styles.note}>Tap a ball to change it, add a missed one, or move the bowler.</Text>}
+          {need ? <Text style={styles.need}>{need}</Text> : <Text style={styles.note}>Tap a ball to change it.</Text>}
         </View>
 
         <View style={styles.balls}>
@@ -166,7 +166,7 @@ export function OverEditSheet({
             </PressableScale>
           ))}
           <PressableScale scaleTo={0.85} accessibilityLabel="Add a ball" onPress={add} style={styles.add}>
-            <Ionicons name="add" size={20} color={colors.accentInk} />
+            <Icon name="add" size={20} color={colors.accentInk} />
           </PressableScale>
         </View>
 
@@ -291,12 +291,12 @@ export function OverEditSheet({
 
 const styles = StyleSheet.create({
   countCard: { backgroundColor: colors.surfaceHi, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.borderHi, padding: space.md, gap: space.sm },
-  pips: { flexDirection: 'row', gap: 5 },
+  pips: { flexDirection: 'row', gap: 4 },
   pip: { flex: 1, height: 5, borderRadius: 3, backgroundColor: colors.border },
   countRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },
-  count: { fontFamily: font.posterBlack, fontSize: 20 },
-  bowlers: { flex: 1, textAlign: 'right', color: colors.muted, fontSize: 13, fontFamily: font.semibold },
-  need: { color: colors.danger, fontSize: 13, fontFamily: font.semibold },
+  count: { ...font.posterBlack, fontSize: 20 },
+  bowlers: { flex: 1, textAlign: 'right', color: colors.muted, fontSize: 13, ...font.semibold },
+  need: { color: colors.danger, fontSize: 13, ...font.semibold },
   balls: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   ring: { padding: 2, borderRadius: radius.pill, borderWidth: 2, borderColor: 'transparent' },
   ringOn: { borderColor: colors.accentInk },
@@ -313,6 +313,6 @@ const styles = StyleSheet.create({
   },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   label: { ...type.label, color: colors.muted, marginTop: space.xs },
-  note: { color: colors.muted, fontSize: 13, fontFamily: font.regular, lineHeight: 19 },
-  error: { color: colors.danger, fontSize: 13, fontFamily: font.semibold, lineHeight: 19 },
+  note: { color: colors.muted, fontSize: 13, ...font.regular, lineHeight: 19 },
+  error: { color: colors.danger, fontSize: 13, ...font.semibold, lineHeight: 19 },
 });

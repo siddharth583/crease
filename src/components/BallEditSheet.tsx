@@ -33,13 +33,13 @@ export function fixBall(match: Match, inningsIndex: number, eventIndex: number, 
   const old = match.innings[inningsIndex].events[eventIndex] as BallEvent;
   let fixed = JSON.stringify(next) === JSON.stringify(old) ? match : replaceBall(match, inningsIndex, eventIndex, next);
   if (fixed === match && next && JSON.stringify(next) !== JSON.stringify(old)) {
-    return 'That doesn’t fit with the balls after it (more balls than the overs allow, or the innings would have ended sooner). Fix the later balls first.';
+    return 'That clashes with later balls. Fix those first.';
   }
   if (!next) {
     if (fixed !== match) return fixed;
     return canChangeLegality(match, inningsIndex, eventIndex)
       ? 'That doesn’t fit with the balls after it, so it can’t be deleted.'
-      : 'That over is finished, so taking a ball out would leave it a ball short. Change this ball to what really happened instead.';
+      : 'The over is complete. Change this ball instead.';
   }
   if (bowler && bowler !== currentBowler(fixed, inningsIndex, eventIndex)) {
     const changed = setBowlerFrom(fixed, inningsIndex, eventIndex, bowler);
@@ -247,9 +247,9 @@ export function BallEditSheet({
 const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   now: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surfaceHi, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.borderHi, padding: space.md },
-  nowTitle: { color: colors.text, fontSize: 18, fontFamily: font.poster },
-  nowText: { color: colors.muted, fontSize: 12.5, fontFamily: font.medium, lineHeight: 17, marginTop: 2 },
-  note: { color: colors.muted, fontSize: 13, fontFamily: font.regular, lineHeight: 19 },
+  nowTitle: { color: colors.text, fontSize: 17, ...font.poster },
+  nowText: { color: colors.muted, fontSize: 12.5, ...font.medium, lineHeight: 17, marginTop: 2 },
+  note: { color: colors.muted, fontSize: 13, ...font.regular, lineHeight: 19 },
   label: { ...type.label, color: colors.muted, marginTop: space.xs },
-  error: { color: colors.danger, fontSize: 13, fontFamily: font.semibold, lineHeight: 19 },
+  error: { color: colors.danger, fontSize: 13, ...font.semibold, lineHeight: 19 },
 });

@@ -1,139 +1,15 @@
 import { LinearGradient as Fade } from 'expo-linear-gradient';
-import { memo, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import Svg, { Circle, ClipPath, Defs, Ellipse, G, Line, LinearGradient, Path, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import { AXIS_FONT } from './ScoreCharts.tsx';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Platform, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { colors, ink } from '../theme.ts';
-import { css, EASE_OUT, useReducedMotion, webRise } from './motion.tsx';
+import { css, EASE_OUT, useReducedMotion } from './motion.tsx';
 
 // Cricket furniture: the shapes that make a screen feel like it belongs to a cricket ground and not to a generic
 // dashboard. Use these (with the motion helpers) instead of plain lines and boxes wherever they fit.
 
 const native = Platform.OS !== 'web';
-
-/** A steady scatter of points (the crowd in the stands), the same every time it's drawn. */
-function crowd(n: number, seed = 7) {
-  let x = seed;
-  const rnd = () => ((x = (x * 16807) % 2147483647) / 2147483647);
-  return Array.from({ length: n }, () => ({ a: rnd() * Math.PI * 2, r: rnd(), c: rnd() }));
-}
-const CROWD = crowd(260);
-/** The crowd drawn as three shapes (one per shirt colour) rather than hundreds: far less for a phone to lay out. */
-const CROWD_PATHS = (() => {
-  const groups: Record<string, string[]> = { brass: [], volt: [], ivory: [] };
-  for (const p of CROWD) {
-    const rr = 0.72 + p.r * 0.28;
-    const x = 200 + Math.cos(p.a) * 290 * rr;
-    const y = 168 + Math.sin(p.a) * 152 * rr;
-    const r = 0.9 + p.c * 0.8;
-    const g = p.c > 0.8 ? 'brass' : p.c > 0.55 ? 'volt' : 'ivory';
-    groups[g].push(`M${(x - r).toFixed(1)} ${y.toFixed(1)}a${r.toFixed(1)} ${r.toFixed(1)} 0 1 0 ${(2 * r).toFixed(1)} 0a${r.toFixed(1)} ${r.toFixed(1)} 0 1 0 ${(-2 * r).toFixed(1)} 0`);
-  }
-  return [
-    { d: groups.brass.join(''), fill: '#E3BE72', opacity: 0.38 },
-    { d: groups.volt.join(''), fill: '#D7FF3A', opacity: 0.3 },
-    { d: groups.ivory.join(''), fill: '#F4F1E6', opacity: 0.24 },
-  ];
-})();
-/** The mown stripes as one shape. */
-const STRIPES = Array.from({ length: 22 }, (_, i) => `M${i * 20 - 20} 40h10v240h-10z`).join('');
-
-/**
- * The ground at night, seen from high in the stands: floodlight towers throwing their beams down, the crowd in the
- * stands, the advertising boards and the rope, a mown outfield with its 30-yard circle, and the pitch running away in
- * the middle. Fills its parent, behind a panel's content. `opacity` is how strongly it shows (0.1 is the usual: the
- * numbers stay the hero); `drift` pans it very slowly, like a broadcast camera.
- */
-export const OvalGround = memo(function OvalGround({ color = '#FFFFFF', opacity = 0.09, drift = true, style }: { color?: string; opacity?: number; drift?: boolean; style?: StyleProp<ViewStyle> }) {
-  const still = useReducedMotion();
-  const id = `g${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-  const pan = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    // On the web the pan would run through JavaScript every frame for as long as the page is open: there it holds still.
-    // The ground holds still: the slow pan was decoration.
-    if (still || !drift || !native || true) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pan, { toValue: 1, duration: 16000, easing: Easing.inOut(Easing.sin), useNativeDriver: native }),
-        Animated.timing(pan, { toValue: 0, duration: 16000, easing: Easing.inOut(Easing.sin), useNativeDriver: native }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [still, drift, pan]);
-  const translateX = pan.interpolate({ inputRange: [0, 1], outputRange: [-8, 8] });
-  const scale = pan.interpolate({ inputRange: [0, 1], outputRange: [1.04, 1.08] });
-  // The illustration is drawn in full colour; `opacity` (0.07 to 0.12 at the call sites) sets how far it shows through.
-  const strength = Math.min(0.95, opacity * 7.5);
-  const W = 400;
-  const cx = 200;
-  const cy = 168;
-  return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: strength, transform: native ? [{ translateX }, { scale }] : [{ scale: 1.06 }] }, style]}>
-      <Svg width="100%" height="100%" viewBox={`0 0 ${W} 240`} preserveAspectRatio="xMidYMid slice">
-        <Defs>
-          <RadialGradient id={`${id}grass`} cx={cx} cy={cy} rx="210" ry="104" gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor="#2F7A43" />
-            <Stop offset="0.7" stopColor="#1C5530" />
-            <Stop offset="1" stopColor="#123D22" />
-          </RadialGradient>
-          <LinearGradient id={`${id}pitch`} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#B99C62" />
-            <Stop offset="1" stopColor="#D6BD86" />
-          </LinearGradient>
-          <LinearGradient id={`${id}beam`} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#F4FFE6" stopOpacity="0.38" />
-            <Stop offset="1" stopColor="#F4FFE6" stopOpacity="0" />
-          </LinearGradient>
-          <RadialGradient id={`${id}lamp`} cx="0.5" cy="0.5" r="0.5">
-            <Stop offset="0" stopColor="#FFFFFF" stopOpacity="1" />
-            <Stop offset="0.35" stopColor="#F4FFE0" stopOpacity="0.7" />
-            <Stop offset="1" stopColor="#F4FFE0" stopOpacity="0" />
-          </RadialGradient>
-          <RadialGradient id={`${id}stand`} cx={cx} cy={cy} rx="300" ry="160" gradientUnits="userSpaceOnUse">
-            <Stop offset="0.6" stopColor="#0B1A11" />
-            <Stop offset="1" stopColor="#040A06" />
-          </RadialGradient>
-          <ClipPath id={`${id}field`}>
-            <Ellipse cx={cx} cy={cy} rx="206" ry="102" />
-          </ClipPath>
-        </Defs>
-        {/* The stands, packed. */}
-        <Ellipse cx={cx} cy={cy} rx="300" ry="160" fill={`url(#${id}stand)`} />
-        {CROWD_PATHS.map((g) => (
-          <Path key={g.fill} d={g.d} fill={g.fill} opacity={g.opacity} />
-        ))}
-        {/* Advertising boards, then the rope. */}
-        <Ellipse cx={cx} cy={cy} rx="214" ry="108" fill="none" stroke="#0A0F0C" strokeWidth="7" />
-        <Ellipse cx={cx} cy={cy} rx="214" ry="108" fill="none" stroke="#D7FF3A" strokeWidth="5" strokeDasharray="18 10" opacity={0.35} />
-        <Ellipse cx={cx} cy={cy} rx="206" ry="102" fill={`url(#${id}grass)`} />
-        {/* Mown stripes across the outfield. */}
-        <G clipPath={`url(#${id}field)`}>
-          <Path d={STRIPES} fill="#FFFFFF" opacity={0.045} />
-        </G>
-        <Ellipse cx={cx} cy={cy} rx="206" ry="102" fill="none" stroke={color} strokeWidth="1.6" opacity={0.75} />
-        <Ellipse cx={cx} cy={cy} rx="104" ry="52" fill="none" stroke={color} strokeWidth="1.2" strokeDasharray="3 5" opacity={0.55} />
-        {/* The pitch, running away from the camera, with its creases and stumps. */}
-        <Path d={`M${cx - 9} ${cy - 40} L${cx + 9} ${cy - 40} L${cx + 14} ${cy + 40} L${cx - 14} ${cy + 40} Z`} fill={`url(#${id}pitch)`} opacity={0.9} />
-        <Line x1={cx - 13} y1={cy - 33} x2={cx + 13} y2={cy - 33} stroke="#FFFFFF" strokeWidth="1" opacity={0.85} />
-        <Line x1={cx - 17} y1={cy + 32} x2={cx + 17} y2={cy + 32} stroke="#FFFFFF" strokeWidth="1.2" opacity={0.85} />
-        <Rect x={cx - 3} y={cy - 39} width="6" height="2.2" rx="1" fill="#F4F1E6" />
-        <Rect x={cx - 4} y={cy + 36} width="8" height="2.6" rx="1" fill="#F4F1E6" />
-        {/* Four floodlight towers, their beams falling on the square. */}
-        {[
-          [28, 6],
-          [372, 6],
-        ].map(([x, y], i) => (
-          <G key={i}>
-            <Path d={`M${x} ${y + 6} L${cx + (i ? 60 : -60)} ${cy + 30} L${cx + (i ? -10 : 10)} ${cy + 30} Z`} fill={`url(#${id}beam)`} />
-            <Line x1={x} y1={y + 6} x2={x + (i ? 10 : -10)} y2={y + 70} stroke="#0A0F0C" strokeWidth="3" />
-            <Rect x={x - 11} y={y - 2} width="22" height="9" rx="2" fill="#1A221C" />
-            <Circle cx={x} cy={y + 2} r="22" fill={`url(#${id}lamp)`} />
-          </G>
-        ))}
-      </Svg>
-    </Animated.View>
-  );
-});
 
 /**
  * A quiet divider between the parts of a card: one hairline that fades out at both ends. (It keeps its old name and
@@ -261,11 +137,6 @@ function Digit({ ch, style, lineHeight }: { ch: string; style?: StyleProp<TextSt
   );
 }
 
-/** A group of cards, one under another. They used to rise in one by one; now they're simply there. */
-export function Stagger({ children, style }: { children: ReactNode[]; step?: number; style?: StyleProp<ViewStyle> }) {
-  return <View style={style}>{children}</View>;
-}
-
 /**
  * A player's shirt, for when there is no photo: a cricket jersey in their side's colours with their initials on the
  * chest, standing where the cut-out would. `id` keeps gradients apart when several share a page.
@@ -282,7 +153,7 @@ export function Jersey({ size, from, to, initials, id }: { size: number; from: s
       <Path d="M31 10 L43 5 Q50 12 57 5 L69 10 L91 27 L80 43 L71 36 L71 95 L29 95 L29 36 L20 43 L9 27 Z" fill={`url(#${id}j)`} stroke="rgba(255,255,255,0.25)" strokeWidth="1.2" strokeLinejoin="round" />
       <Path d="M43 5 Q50 16 57 5" fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="2.4" />
       <Path d="M29 36 L29 95 M71 36 L71 95" stroke="rgba(0,0,0,0.18)" strokeWidth="5" />
-      <SvgText x="50" y="64" fontSize="24" fontWeight="900" fill="rgba(255,255,255,0.92)" textAnchor="middle" letterSpacing="-1">
+      <SvgText x="50" y="64" fontSize="24" fontWeight="900" fontFamily={AXIS_FONT} fill="rgba(255,255,255,0.92)" textAnchor="middle" letterSpacing="-1">
         {initials}
       </SvgText>
     </Svg>

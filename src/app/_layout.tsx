@@ -1,51 +1,39 @@
-import {
-  BricolageGrotesque_500Medium,
-  BricolageGrotesque_600SemiBold,
-  BricolageGrotesque_700Bold,
-  BricolageGrotesque_800ExtraBold,
-} from '@expo-google-fonts/bricolage-grotesque';
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  Inter_800ExtraBold,
-  useFonts,
-} from '@expo-google-fonts/inter';
 import { Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { View } from 'react-native';
+import { Appearance, AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '../components/ErrorBoundary.tsx';
 import { MatchesProvider } from '../store/matches.tsx';
-import { PrefsProvider } from '../store/prefs.ts';
+import { PrefsProvider, reloadApp } from '../store/prefs.ts';
 import { SquadProvider } from '../store/squad.ts';
 import { SyncProvider } from '../store/sync.tsx';
-import { colors, isDay } from '../theme.ts';
+import { colors, followsPhone, isDay, startupScheme } from '../theme.ts';
+
+/**
+ * Light or dark follows the phone. Every screen's colours are fixed when the app starts (that keeps scrolling and
+ * scoring fast), so when the phone's setting has changed the app reloads itself: a blink, with every match still there.
+ * It waits until the app is in front, because iOS briefly flips the appearance of apps in the background while it
+ * takes their snapshots for the app switcher.
+ */
+function useFollowAppearance() {
+  useEffect(() => {
+    if (!followsPhone) return;
+    const check = () => {
+      const now = Appearance.getColorScheme() === 'dark' ? 'dark' : 'light';
+      if (now !== startupScheme && AppState.currentState === 'active') reloadApp();
+    };
+    const a = Appearance.addChangeListener(check);
+    const b = AppState.addEventListener('change', (s) => s === 'active' && check());
+    return () => {
+      a.remove();
+      b.remove();
+    };
+  }, []);
+}
 
 export default function RootLayout() {
-  const [loaded, failed] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-    Inter_800ExtraBold,
-    BricolageGrotesque_500Medium,
-    BricolageGrotesque_600SemiBold,
-    BricolageGrotesque_700Bold,
-    BricolageGrotesque_800ExtraBold,
-  });
-
-  // Wait briefly for the fonts so text doesn't jump; on a slow connection, show the app after 2.5 seconds anyway
-  // and let the fonts swap in when they arrive. If they fail, carry on with the system font.
-  const [waited, setWaited] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setWaited(true), 2500);
-    return () => clearTimeout(t);
-  }, []);
-  if (!loaded && !failed && !waited) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
-
+  useFollowAppearance();
   return (
     <SafeAreaProvider>
       <ErrorBoundary>

@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './Icon.tsx';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { matchState } from '../engine/engine.ts';
@@ -67,7 +67,7 @@ export function ExportSheet({
                 onPress={() => setFormat(f.value)}
                 style={[styles.format, on && styles.formatOn]}
               >
-                <Ionicons name={f.icon} size={22} color={on ? colors.onAccent : colors.accentInk} />
+                <Icon name={f.icon} size={22} color={on ? colors.onAccent : colors.accentInk} />
                 <Text style={[styles.formatTitle, on && { color: colors.onAccent }]}>{f.title}</Text>
                 <Text style={[styles.formatBody, on && { color: colors.onAccent }]}>{f.body}</Text>
               </PressableScale>
@@ -87,7 +87,7 @@ export function ExportSheet({
               <Text style={styles.allText}>{all ? 'Select none' : 'Select all'}</Text>
             </PressableScale>
           </View>
-          <ScrollView style={styles.list} contentContainerStyle={{ gap: 6 }}>
+          <ScrollView style={styles.list} contentContainerStyle={{ gap: 8 }}>
             {matches.map((m) => {
               const on = chosen.has(m.id);
               const state = matchState(m);
@@ -102,7 +102,7 @@ export function ExportSheet({
                   style={[styles.row, on && styles.rowOn]}
                 >
                   <View style={[styles.check, on && styles.checkOn]}>
-                    {on && <Ionicons name="checkmark" size={16} color={colors.onAccent} />}
+                    {on && <Icon name="checkmark" size={16} color={colors.onAccent} />}
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle} numberOfLines={1}>
@@ -124,7 +124,7 @@ export function ExportSheet({
       <Rise key={format + n}>
         <View style={styles.preview}>
           <View style={styles.previewIcon}>
-            <Ionicons name={FORMATS.find((f) => f.value === format)!.icon} size={26} color={colors.onAccent} />
+            <Icon name={FORMATS.find((f) => f.value === format)!.icon} size={26} color={colors.onAccent} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.previewTitle} numberOfLines={1}>
@@ -157,8 +157,8 @@ const styles = StyleSheet.create({
   step: { ...type.label, color: colors.muted, marginBottom: space.sm },
   preview: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.lg, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.gold, ...edge },
   previewIcon: { width: 52, height: 52, borderRadius: radius.md, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-  previewTitle: { color: colors.text, fontSize: 14, fontFamily: font.bold },
-  previewSub: { color: colors.muted, fontSize: 12, fontFamily: font.medium, marginTop: 2 },
+  previewTitle: { color: colors.text, fontSize: 15, ...font.bold },
+  previewSub: { color: colors.muted, fontSize: 12, ...font.medium, marginTop: 2 },
   formats: { flexDirection: 'row', gap: space.sm },
   format: {
     backgroundColor: colors.surfaceHi,
@@ -171,12 +171,12 @@ const styles = StyleSheet.create({
     ...edge,
   },
   formatOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  formatTitle: { fontFamily: font.poster, fontSize: 18, color: colors.text, marginTop: space.sm },
-  formatBody: { color: colors.muted, fontSize: 12, fontFamily: font.medium },
+  formatTitle: { ...font.poster, fontSize: 17, color: colors.text, marginTop: space.sm },
+  formatBody: { color: colors.muted, fontSize: 12, ...font.medium },
   listHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.sm },
   listTitle: { ...type.label, color: colors.muted },
   allButton: { paddingHorizontal: space.md, height: 30, justifyContent: 'center', borderRadius: radius.sm, backgroundColor: colors.surfaceHi },
-  allText: { color: colors.text, fontSize: 12, fontFamily: font.bold },
+  allText: { color: colors.text, fontSize: 12, ...font.bold },
   list: { maxHeight: 260 },
   row: {
     flexDirection: 'row',
@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  rowTitle: { color: colors.text, fontSize: 15, fontFamily: font.bold },
-  rowSub: { color: colors.muted, fontSize: 12, fontFamily: font.medium, marginTop: 1 },
-  hint: { color: colors.faint, fontSize: 12, fontFamily: font.regular, textAlign: 'center', marginTop: space.sm },
+  rowTitle: { color: colors.text, fontSize: 15, ...font.bold },
+  rowSub: { color: colors.muted, fontSize: 12, ...font.medium, marginTop: 1 },
+  hint: { color: colors.faint, fontSize: 12, ...font.regular, textAlign: 'center', marginTop: space.sm },
 });

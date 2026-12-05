@@ -1,10 +1,9 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './Icon.tsx';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Animated,
-  Easing,
   Modal,
   Platform,
   Pressable,
@@ -20,10 +19,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BallView } from '../engine/engine.ts';
 import { useLayout } from './layout.tsx';
-import { EASE_OUT, useReducedMotion, webFadeUp } from './motion.tsx';
+import { useReducedMotion } from './motion.tsx';
 import { ballColors, colors, font, gradients, radius, space, type, edge, isDay, type TeamTheme } from '../theme.ts';
 
-export type IconName = ComponentProps<typeof Ionicons>['name'];
+export type { IconName } from './Icon.tsx';
+import type { IconName } from './Icon.tsx';
 
 /** The native driver isn't available on web. */
 const native = Platform.OS !== 'web';
@@ -67,36 +67,79 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
   return (
     <View style={[styles.card, tone && { backgroundColor: tone.card, borderColor: tone.line }, style]}>
       {/* A faint light from above, so a card reads as a raised piece of glass rather than a flat box. */}
-      {!isDay && <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0)']} style={styles.cardSheen} />}
       {children}
     </View>
   );
 }
 
-/** Mown-grass stripes, as seen on a ground from the stands. Fills its parent. */
-/** `tint` is an "r,g,b" for the stripes; the theme's grass by default. */
-export function PitchStripes({ count = 9, opacity = 0.035, tint }: { count?: number; opacity?: number; tint?: string }) {
+/**
+ * A section's heading: the name bold, then an optional `sub` in grey on the same line ("Season" + "at a glance"), so
+ * the heading says what's in it. `flush` drops the room above it: the first thing in a column.
+ */
+export function SectionLabel({ children, sub, right, flush }: { children: ReactNode; sub?: ReactNode; right?: ReactNode; flush?: boolean }) {
+  const tone = usePageTone();
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
-      {Array.from({ length: count }, (_, i) => (
-        <View key={i} style={{ flex: 1, backgroundColor: i % 2 ? `rgba(${tint ?? colors.stripe},${opacity})` : 'transparent' }} />
-      ))}
+    <View style={[styles.sectionRow, flush && { marginTop: 0 }]}>
+      <Text style={[styles.sectionLabel, tone && { color: tone.ink }]} accessibilityRole="header" numberOfLines={1}>
+        {children}
+        {sub ? <Text style={styles.sectionSub}> {sub}</Text> : null}
+      </Text>
+      {right}
     </View>
   );
 }
 
-/** A huge, faint word behind content. Retired in the Clubhouse design (it made screens busy); kept so call sites stay simple. */
-export function GhostWord(_: { children: string; size?: number; style?: StyleProp<TextStyle> }) {
-  return null;
+/**
+ * A page's large title in two tones: what the page is, in bold, and under it, the same size in grey, how things stand
+ * ("Good evening" / "Royals lead the Copan Cup 2–1"). The second line is the news; keep it short.
+ */
+export function BigTitle({ title, sub, style, onTint }: { title: string; sub?: string | null; style?: StyleProp<ViewStyle>; onTint?: boolean }) {
+  return (
+    <View style={style} accessibilityRole="header" accessibilityLabel={sub ? `${title}. ${sub}` : title}>
+      <Text style={[styles.bigTitle, onTint && { color: '#FFFFFF' }]} numberOfLines={2}>
+        {title}
+      </Text>
+      {sub ? (
+        <Text style={[styles.bigSub, onTint && { color: 'rgba(255,255,255,0.62)' }]} numberOfLines={3}>
+          {sub}
+        </Text>
+      ) : null}
+    </View>
+  );
 }
 
-/** A section's small caps label. `flush` drops the room above it: the first thing in a column, level with its neighbour's. */
-export function SectionLabel({ children, right, flush }: { children: ReactNode; right?: ReactNode; flush?: boolean }) {
-  const tone = usePageTone();
+/** A small fact as a pill: an icon and a few words (4 Dec, 10 overs, Copan Cup 3). `onTint` for a coloured hero. */
+export function MetaPill({ icon, label, onTint, tone }: { icon?: IconName; label: string; onTint?: boolean; tone?: 'gold' | 'danger' | 'accent' }) {
+  const ink = onTint ? '#FFFFFF' : tone === 'gold' ? colors.gold : tone === 'danger' ? colors.danger : tone === 'accent' ? colors.accentInk : colors.muted;
+  const bg = onTint ? 'rgba(255,255,255,0.2)' : tone === 'gold' ? colors.goldDim : tone === 'danger' ? colors.dangerDim : tone === 'accent' ? colors.accentDim : colors.inset;
   return (
-    <View style={[styles.sectionRow, flush && { marginTop: 0 }]}>
-      <Text style={[styles.sectionLabel, tone && { color: tone.ink }]}>{children}</Text>
-      {right}
+    <View style={[styles.metaPill, { backgroundColor: bg }]}>
+      {icon && <Icon name={icon} size={13} color={ink} />}
+      <Text style={[styles.metaPillText, { color: ink }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * Figures side by side: each a big number with a small grey word under it (390 Runs · 7 Wickets · 132 Strike rate).
+ * `onTint` for white type on a coloured hero.
+ */
+export function StatRow({ items, onTint, size = 28 }: { items: { value: ReactNode; label: string; unit?: string }[]; onTint?: boolean; size?: number }) {
+  return (
+    <View style={styles.statRow}>
+      {items.map((it, i) => (
+        <View key={it.label} style={[styles.statCell, i > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: onTint ? 'rgba(255,255,255,0.3)' : colors.border, paddingLeft: space.md }]}>
+          <Text style={[styles.statValue, { fontSize: size, lineHeight: Math.round(size * 1.15) }, onTint && { color: '#FFFFFF' }]} numberOfLines={1} adjustsFontSizeToFit>
+            {it.value}
+            {it.unit ? <Text style={[styles.statUnit, onTint && { color: 'rgba(255,255,255,0.75)' }]}>{it.unit}</Text> : null}
+          </Text>
+          <Text style={[styles.statLabel, onTint && { color: 'rgba(255,255,255,0.8)' }]} numberOfLines={1}>
+            {it.label}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }
@@ -222,8 +265,8 @@ export function Button({
       style={[styles.buttonWrap, { opacity: disabled ? 0.35 : 1 }, style]}
     >
       <Animated.View style={[styles.buttonFill, fill, { transform: [{ scale }] }]}>
-        {variant === 'primary' && <LinearGradient pointerEvents="none" colors={gradients.accent} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: radius.md + 2 }]} />}
-        {icon && <Ionicons name={icon} size={18} color={fg} />}
+        {variant === 'primary' && <LinearGradient pointerEvents="none" colors={gradients.accent} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: radius.pill }]} />}
+        {icon && <Icon name={icon} size={18} color={fg} />}
         <Text style={[styles.buttonText, { color: fg }]}>{label}</Text>
       </Animated.View>
     </Pressable>
@@ -254,7 +297,7 @@ export function IconButton({
       onPress={onPress}
       style={[styles.iconButton, active && { backgroundColor: colors.accent }]}
     >
-      <Ionicons name={icon} size={19} color={active ? colors.onAccent : tint} />
+      <Icon name={icon} size={19} color={active ? colors.onAccent : tint} />
     </PressableScale>
   );
 }
@@ -266,6 +309,7 @@ export function Chip({
   disabled,
   tone = 'accent',
   icon,
+  count,
 }: {
   label: string;
   selected?: boolean;
@@ -273,15 +317,17 @@ export function Chip({
   disabled?: boolean;
   tone?: 'accent' | 'violet' | 'danger';
   icon?: IconName;
+  /** How many are behind it, shown small after the word: All 16. */
+  count?: number;
 }) {
   const on = {
-    accent: [colors.accent, colors.onAccent],
+    accent: [colors.text, colors.bg],
     violet: [colors.violet, isDay ? '#FFFFFF' : colors.onAccent],
     danger: [colors.danger, '#FFFFFF'],
   }[tone];
   return (
     <PressableScale
-      accessibilityLabel={label}
+      accessibilityLabel={count !== undefined ? `${label}, ${count}` : label}
       accessibilityState={{ selected }}
       disabled={disabled}
       scaleTo={0.92}
@@ -290,8 +336,9 @@ export function Chip({
       onPress={onPress}
       style={[styles.chip, selected && { backgroundColor: on[0], borderColor: on[0] }]}
     >
-      {icon && <Ionicons name={icon} size={14} color={selected ? on[1] : colors.muted} />}
+      {icon && <Icon name={icon} size={14} color={selected ? on[1] : colors.muted} />}
       <Text style={[styles.chipText, selected && { color: on[1] }]}>{label}</Text>
+      {count !== undefined && <Text style={[styles.chipCount, selected && { color: on[1], opacity: 0.7 }]}>{count}</Text>}
     </PressableScale>
   );
 }
@@ -305,15 +352,18 @@ export function Segmented<T extends string>({
   value,
   onChange,
   multiline,
+  onTint,
 }: {
   options: { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
   multiline?: boolean;
+  /** On a team-colour flood: a frosted track, white words, the picked one a white pill. */
+  onTint?: boolean;
 }) {
   const dense = options.length >= 4;
   return (
-    <View style={styles.segmented}>
+    <View style={[styles.segmented, onTint && styles.segmentedTint]}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -324,11 +374,17 @@ export function Segmented<T extends string>({
             scaleTo={0.95}
             onPress={() => onChange(o.value)}
             wrapStyle={{ flex: 1 }}
-            style={[styles.segment, dense && styles.segmentDense, multiline && styles.segmentTall, on && styles.segmentOn]}
+            style={[styles.segment, dense && styles.segmentDense, multiline && styles.segmentTall, on && styles.segmentOn, on && onTint && { backgroundColor: '#FFFFFF' }]}
           >
             <Text
               numberOfLines={multiline ? 2 : 1}
-              style={[styles.segmentText, dense && styles.segmentTextDense, multiline && { textAlign: 'center', lineHeight: 17 }, on && { color: colors.onAccent, fontFamily: font.heavy }]}
+              style={[
+                styles.segmentText,
+                dense && styles.segmentTextDense,
+                multiline && { textAlign: 'center', lineHeight: 17 },
+                onTint && { color: 'rgba(255,255,255,0.9)' },
+                on && { color: onTint ? '#000000' : colors.text, ...font.bold },
+              ]}
             >
               {o.label}
             </Text>
@@ -437,6 +493,7 @@ export function BallChip({ ball, size = 36, animate = false }: { ball?: BallView
       style={[
         styles.ball,
         { minWidth: size, height: size, borderRadius: size / 2, backgroundColor: c.bg, paddingHorizontal: wide ? 8 : 0 },
+        c.border && { borderWidth: 1.5, borderColor: c.border, borderStyle: c.dashed ? 'dashed' : 'solid' },
         { opacity: v, transform: [{ scale }] },
       ]}
     >
@@ -516,7 +573,7 @@ export function useToast(placement: 'bottom' | 'top' = 'bottom') {
       ]}
     >
       <View style={styles.toast} accessibilityLiveRegion="polite">
-        <Ionicons name={icon} size={18} color={color} />
+        <Icon name={icon} size={18} color={color} />
         <Text style={styles.toastText}>{toast.text}</Text>
       </View>
     </Animated.View>
@@ -591,9 +648,8 @@ export const styles = StyleSheet.create({
   glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 360 },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radius.xl,
+    borderWidth: 0,
     padding: space.lg,
     ...edge,
   },
@@ -606,73 +662,80 @@ export const styles = StyleSheet.create({
     marginBottom: space.md,
     paddingHorizontal: 2,
   },
-  sectionLabel: { fontFamily: font.posterBlack, fontSize: 20, letterSpacing: -0.5, color: colors.text },
-  buttonWrap: { height: 54 },
+  sectionLabel: { ...font.heavy, fontSize: 24, lineHeight: 30, letterSpacing: -0.5, color: colors.text, flexShrink: 1 },
+  sectionSub: { ...font.heavy, color: colors.faint },
+  bigTitle: { ...font.heavy, fontSize: 38, lineHeight: 42, letterSpacing: -0.9, color: colors.text },
+  bigSub: { ...font.heavy, fontSize: 38, lineHeight: 42, letterSpacing: -0.9, color: colors.faint },
+  metaPill: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 26, paddingHorizontal: 10, borderRadius: radius.pill, alignSelf: 'flex-start' },
+  metaPillText: { fontSize: 12, ...font.semibold },
+  statRow: { flexDirection: 'row', gap: space.md },
+  statCell: { flex: 1, minWidth: 0, gap: 2 },
+  statValue: { ...font.bold, color: colors.text, ...type.num },
+  statUnit: { fontSize: 15, ...font.semibold, color: colors.faint },
+  statLabel: { fontSize: 13, ...font.regular, color: colors.muted },
+  buttonWrap: { height: 52 },
   buttonFill: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.sm,
-    borderRadius: radius.md + 2,
+    borderRadius: radius.pill,
     paddingHorizontal: space.xl,
   },
-  primaryFill: { backgroundColor: colors.accent, boxShadow: isDay ? '0px 6px 18px rgba(130,190,0,0.25)' : '0px 8px 26px rgba(215,255,58,0.26)' },
+  primaryFill: { backgroundColor: colors.accent },
   dangerFill: { backgroundColor: colors.danger },
-  ghostFill: { backgroundColor: colors.surfaceHi, borderWidth: 1, borderColor: colors.border },
-  buttonText: { fontSize: 16, fontFamily: font.bold, letterSpacing: -0.1 },
+  ghostFill: { backgroundColor: colors.inset },
+  buttonText: { fontSize: 16, ...font.bold },
   iconButton: {
     width: 42,
     height: 42,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surfaceHi,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: colors.inset,
     ...edge,
   },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
     paddingHorizontal: 14,
-    height: 38,
-    borderRadius: radius.sm + 2,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceHi,
+    height: 36,
+    borderRadius: radius.pill,
+    // Apple's fill grey, see-through: it reads on the page, in a card and in a sheet alike.
+    backgroundColor: colors.inset,
   },
-  chipText: { color: colors.muted, fontSize: 14, fontFamily: font.semibold },
+  chipText: { color: colors.text, fontSize: 15, ...font.semibold },
+  chipCount: { color: colors.faint, fontSize: 13, ...font.semibold, ...type.num },
   segmented: {
     flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderRadius: radius.md + 2,
-    padding: 4,
-    gap: 4,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: colors.inset,
+    borderRadius: radius.pill,
+    padding: 3,
+    gap: 2,
   },
-  segment: { height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md - 2, paddingHorizontal: 10 },
+  segmentedTint: { backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.3)' },
+  segment: { height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, paddingHorizontal: 12 },
   segmentDense: { paddingHorizontal: 4 },
-  segmentTall: { height: undefined, minHeight: 38, paddingVertical: 4, borderRadius: radius.md },
+  segmentTall: { height: undefined, minHeight: 38, paddingVertical: 4, borderRadius: radius.lg },
   segmentTextDense: { fontSize: 13 },
   // Room above and below for the chips' larger touch area.
   years: { gap: space.sm, paddingVertical: 4 },
-  segmentOn: { backgroundColor: colors.accent },
-  segmentText: { color: colors.muted, fontSize: 14, fontFamily: font.semibold },
+  segmentOn: { backgroundColor: isDay ? '#FFFFFF' : '#636366', boxShadow: isDay ? '0px 2px 6px rgba(0,0,0,0.12)' : undefined },
+  segmentText: { color: colors.muted, fontSize: 15, ...font.semibold },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: space.sm, minHeight: 58 },
-  rowTitle: { color: colors.text, fontSize: 15, fontFamily: font.semibold },
-  rowHint: { color: colors.muted, fontSize: 13, fontFamily: font.regular, marginTop: 2, lineHeight: 18 },
+  rowTitle: { color: colors.text, fontSize: 15, ...font.semibold },
+  rowHint: { color: colors.muted, fontSize: 13, ...font.regular, marginTop: 2, lineHeight: 18 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  stepperValue: { color: colors.text, fontSize: 26, fontFamily: font.posterBlack, minWidth: 40, textAlign: 'center', ...type.num },
+  stepperValue: { color: colors.text, fontSize: 28, ...font.posterBlack, minWidth: 40, textAlign: 'center', ...type.num },
   ball: { alignItems: 'center', justifyContent: 'center' },
   ballEmpty: { borderWidth: 1.5, borderColor: colors.borderHi, borderStyle: 'dashed' },
-  ballText: { fontFamily: font.posterBlack, ...type.num },
+  ballText: { ...font.posterBlack, ...type.num },
   moment: { alignItems: 'center', justifyContent: 'center', zIndex: 50 },
   momentRing: { position: 'absolute', width: 220, height: 220, borderRadius: 110, borderWidth: 3 },
-  momentWord: { fontFamily: font.posterBlack, fontSize: 150, lineHeight: 165, letterSpacing: -6 },
-  momentCaption: { fontFamily: font.poster, fontSize: 24, marginTop: 0, letterSpacing: -0.3 },
+  momentWord: { ...font.posterBlack, fontSize: 150, lineHeight: 165 },
+  momentCaption: { ...font.poster, fontSize: 22, marginTop: 0 },
   toastWrap: { position: 'absolute', left: space.lg, right: space.lg, alignItems: 'center', zIndex: 40 },
   toast: {
     flexDirection: 'row',
@@ -687,7 +750,7 @@ export const styles = StyleSheet.create({
     maxWidth: 440,
     ...edge,
   },
-  toastText: { color: isDay ? colors.bg : colors.text, fontSize: 14, fontFamily: font.semibold, flexShrink: 1 },
+  toastText: { color: isDay ? colors.bg : colors.text, fontSize: 15, ...font.semibold, flexShrink: 1 },
   backdrop: { flex: 1, backgroundColor: colors.scrim },
   sheet: {
     backgroundColor: colors.surface,
@@ -713,9 +776,9 @@ export const styles = StyleSheet.create({
     boxShadow: '0px 24px 80px rgba(0,0,0,0.45)',
   },
   wideHead: { flexDirection: 'row', alignItems: 'center', gap: space.lg, marginBottom: space.xl, minHeight: 56 },
-  wideTitle: { fontFamily: font.posterBlack, fontSize: 40, lineHeight: 46, color: colors.text, letterSpacing: -1.2 },
-  wideSub: { fontFamily: font.medium, fontSize: 15, color: colors.muted, marginTop: 2 },
+  wideTitle: { ...font.posterBlack, fontSize: 40, lineHeight: 46, color: colors.text },
+  wideSub: { ...font.medium, fontSize: 15, color: colors.muted, marginTop: 2 },
   grabber: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: colors.borderHi, marginBottom: space.md },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.md },
-  sheetTitle: { ...type.title, fontSize: 26, color: colors.text },
+  sheetTitle: { ...type.title, fontSize: 28, color: colors.text },
 });

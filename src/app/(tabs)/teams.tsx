@@ -1,18 +1,19 @@
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { TeamCrest, TeamWash } from '../../components/TeamCrest.tsx';
+import { Icon } from '../../components/Icon.tsx';
+import { TeamCrest } from '../../components/TeamCrest.tsx';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Fragment, useMemo, useRef, useState, type ReactElement } from 'react';
+import { Animated, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlayerAvatar } from '../../components/Avatar.tsx';
-import { OvalGround, SeamDivider } from '../../components/cricket.tsx';
-import { CountUp, Rise, Sheen, Tug } from '../../components/motion.tsx';
+import { Flood, Glass, ScrollEdgeBar } from '../../components/Glass.tsx';
+import { CountUp, Rise, Tug } from '../../components/motion.tsx';
 import { FormChips, RoleIcon, ROLE_NAME, useSquadByName } from '../../components/TeamsX.tsx';
 import { Stars } from '../../components/Stars.tsx';
 import { NameSuggestions } from '../../components/NameSuggestions.tsx';
 import { FormBadge } from '../../components/Ratings.tsx';
 import { Columns, Page, useLayout, widePad } from '../../components/layout.tsx';
-import { Button, Card, Chip, FadeIn, PitchStripes, PressableScale, Screen, SectionLabel, useToast, WideHead, type IconName } from '../../components/ui.tsx';
+import { BigTitle, Button, Card, Chip, FadeIn, PressableScale, Screen, SectionLabel, Segmented, useToast, WideHead, type IconName } from '../../components/ui.tsx';
 import { LINEUP_IMAGE, lineupFileName, lineupHtml } from '../../engine/lineup.ts';
 import { DEFAULT_SQUAD, overall } from '../../engine/squad.ts';
 import {
@@ -36,7 +37,7 @@ import { newId, useMatches } from '../../store/matches.tsx';
 import { saveReportImage } from '../../store/files.ts';
 import { useSquad } from '../../store/squad.ts';
 import { useAccess } from '../../store/sync.tsx';
-import { colors, font, hero, ink, ownTeamTheme, radius, space, teamTheme, type } from '../../theme.ts';
+import { colors, font, ownTeamTheme, radius, space, type, pairTint, sideTint } from '../../theme.ts';
 
 // The sides: how strong each is on current form, and two even sides from whoever turns up today.
 
@@ -46,13 +47,35 @@ const TINTS = [colors.accentInk, colors.violet];
 const tintOf = (name: string, i: number) => ownTeamTheme(name)?.accent ?? TINTS[i % 2];
 const inkOf = (name: string, i: number) => ownTeamTheme(name)?.ink ?? TINTS[i % 2];
 
+
+/** The last results as pills on a side's colour: a win white, a loss a ghost, anything else outlined. */
+function FormPills({ results, size = 22 }: { results: ('W' | 'L' | 'T' | 'D')[]; size?: number }) {
+  if (!results.length) return null;
+  return (
+    <View style={styles.pills} accessibilityLabel={`Last ${results.length} results, newest first: ${results.join(' ')}`}>
+      {results.map((r, i) => (
+        <View
+          key={i}
+          style={[
+            styles.pill,
+            { width: size, height: size, borderRadius: size * 0.32 },
+            r === 'W' ? { backgroundColor: '#FFFFFF' } : r === 'L' ? { backgroundColor: 'rgba(255,255,255,0.16)' } : { borderWidth: 1, borderColor: 'rgba(255,255,255,0.55)' },
+          ]}
+        >
+          <Text style={[styles.pillText, { fontSize: size * 0.48 }, r === 'W' ? { color: 'rgba(0,0,0,0.78)' } : { color: '#FFFFFF' }]}>{r}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** Changing a recommended side: rename it, pick a player to swap, or send one to the other side. */
 type SideEdit = { other: string; picked: string | null; onRename: (name: string) => void; onPick: (player: string) => void; onMove: (player: string) => void };
 
 /**
- * A side's strength in a few numbers, then its players best first. With `edit`, the side can be changed. `i` is
- * which side it is (first or second), for its colour when it has none of its own. `byTotal` leads with the players'
- * strengths added up (what the sides are evened on) rather than their average.
+ * A side's strength in a few numbers, then its players best first, as a calm grouped list. With `edit`, the side can
+ * be changed. `i` is which side it is (first or second), for its colour when it has none of its own. `byTotal` leads
+ * with the players' strengths added up (what the sides are evened on) rather than their average.
  */
 function SideCard({
   name,
@@ -86,15 +109,14 @@ function SideCard({
   const isTagged = (n: string) => tagged.some((x) => nameKey(x) === nameKey(n));
   const isCaptain = (n: string) => Boolean(captain) && nameKey(captain!) === nameKey(n);
   const tint = tintOf(name, side);
+  const teamInk = inkOf(name, side);
   const th = ownTeamTheme(name);
   const roster = useSquadByName();
   return (
-    <Card style={[{ padding: 0, overflow: 'hidden' }, fill && { flex: 1 }]}>
+    <Card style={[styles.sideCard, fill && { flex: 1 }]}>
+      <View style={[styles.sideStripe, { backgroundColor: tint }]} />
       <View style={styles.sideHead}>
-        <TeamWash color={tint} strength={0.16} />
-        <View style={{ marginLeft: space.lg }}>
-          <TeamCrest name={name} size={48} />
-        </View>
+        <TeamCrest name={name} size={44} />
         <View style={{ flex: 1, minWidth: 0 }}>
           {edit ? (
             <TextInput
@@ -110,33 +132,27 @@ function SideCard({
               <Text style={styles.sideName} numberOfLines={1}>
                 {name}
               </Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+              <Icon name="chevron-forward" size={15} color={colors.faint} />
             </PressableScale>
           ) : (
             <Text style={styles.sideName} numberOfLines={1}>
               {name}
             </Text>
           )}
-          <Text style={styles.sideMeta}>
+          <Text style={styles.sideMeta} numberOfLines={2}>
             {s.players.length} players{note ? ` · ${note}` : ''}
           </Text>
-          {results && results.length > 0 && (
-            <View style={styles.results}>
-              <FormChips results={results} size={20} accent={th?.accent} onAccent={th?.onAccent} />
-              <Text style={styles.sideMeta}>  last {results.length}, newest first</Text>
-            </View>
-          )}
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           {byTotal ? (
             <>
-              <CountUp value={s.total} format={(n) => n.toFixed(1)} style={[styles.power, { color: inkOf(name, side) }]} />
+              <CountUp value={s.total} format={(n) => n.toFixed(1)} style={[styles.power, { color: teamInk }]} />
               <Text style={styles.sideMeta}>Total · avg {s.power.toFixed(1)}</Text>
             </>
           ) : (
             <>
-              <Text style={[styles.power, { color: inkOf(name, side) }]}>
-                <CountUp value={s.power} format={(n) => n.toFixed(1)} style={[styles.power, { color: inkOf(name, side) }]} />
+              <Text style={[styles.power, { color: teamInk }]}>
+                <CountUp value={s.power} format={(n) => n.toFixed(1)} style={[styles.power, { color: teamInk }]} />
                 <Text style={styles.powerOf}>/10</Text>
               </Text>
               <Text style={styles.sideMeta}>Strength</Text>
@@ -144,7 +160,12 @@ function SideCard({
           )}
         </View>
       </View>
-      {!byTotal && <View style={styles.factsRule} />}
+      {results && results.length > 0 && (
+        <View style={styles.results}>
+          <FormChips results={results} size={22} accent={th?.accent} onAccent={th?.onAccent} />
+          <Text style={styles.sideMeta}>Last {results.length}, newest first</Text>
+        </View>
+      )}
       <View style={styles.facts}>
         {(
           [
@@ -156,8 +177,12 @@ function SideCard({
           ] as [string, string][]
         ).map(([k, v]) => (
           <View key={k} style={styles.fact}>
-            <Text style={styles.factValue}>{v}</Text>
-            <Text style={styles.factKey}>{k}</Text>
+            <Text style={styles.factValue} numberOfLines={1} adjustsFontSizeToFit>
+              {v}
+            </Text>
+            <Text style={styles.factKey} numberOfLines={1}>
+              {k}
+            </Text>
           </View>
         ))}
       </View>
@@ -166,43 +191,55 @@ function SideCard({
         const sq = roster.get(nameKey(p.name));
         const row = (
           <>
-          <PlayerAvatar name={p.name} size={36} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.playerName} numberOfLines={1}>
-              {p.name}
-              {isCaptain(p.name) ? <Text style={styles.mark}>{'  '}C</Text> : null}
-              {p.keeper ? <Text style={styles.mark}>{'  '}WK</Text> : null}
-              {p.keepsSometimes ? <Text style={styles.markDim}>{'  '}(WK)</Text> : null}
-              {p.guest ? <Text style={styles.markDim}>{'  '}GUEST</Text> : null}
-            </Text>
-            {isTagged(p.name) && (
-              <View style={styles.tag}>
-                <Ionicons name="swap-vertical" size={11} color={colors.onAccent} />
-                <Text style={styles.tagText}>Suggested: to even it up</Text>
-              </View>
-            )}
-            {p.guest ? (
-              <Text style={styles.playerSub} numberOfLines={1}>Not in the squad: counted as average</Text>
-            ) : (
-              <View style={styles.subRow}>
-                {sq && <RoleIcon role={sq.role} size={18} />}
-                {sq && <Stars value={Math.max(1, Math.min(5, Math.round(overall(sq))))} size={11} />}
-                <Text style={styles.playerSub} numberOfLines={1}>
-                  {sq ? `${ROLE_NAME[sq.role]} · ` : ''}Bat {p.bat}★ · Bowl {p.bowl}★{p.form === null ? ' · no matches yet' : ''}
-                </Text>
-              </View>
-            )}
-          </View>
-          {p.form !== null && <FormBadge form={p.form} />}
-          <View style={styles.rateCol}>
+            <PlayerAvatar name={p.name} size={40} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.playerName} numberOfLines={1}>
+                {p.name}
+                {isCaptain(p.name) ? <Text style={[styles.mark, { color: teamInk }]}>{'  '}C</Text> : null}
+                {p.keeper ? <Text style={styles.mark}>{'  '}WK</Text> : null}
+                {p.keepsSometimes ? <Text style={styles.markDim}>{'  '}(WK)</Text> : null}
+                {p.guest ? <Text style={styles.markDim}>{'  '}Guest</Text> : null}
+              </Text>
+              {isTagged(p.name) && (
+                <View style={styles.tag}>
+                  <Icon name="swap-vertical" size={11} color={colors.gold} />
+                  <Text style={styles.tagText}>Suggested: to even it up</Text>
+                </View>
+              )}
+              {p.guest ? (
+                <>
+                  {p.form !== null && (
+                    <View style={styles.subRow}>
+                      <FormBadge form={p.form} />
+                    </View>
+                  )}
+                  <Text style={styles.playerSub} numberOfLines={1}>
+                    Not in the squad: counted as average
+                  </Text>
+                </>
+              ) : (
+                <>
+                  {(sq || p.form !== null) && (
+                    <View style={styles.subRow}>
+                      {sq && <RoleIcon role={sq.role} size={18} />}
+                      {sq && <Stars value={Math.max(1, Math.min(5, Math.round(overall(sq))))} size={11} />}
+                      {p.form !== null && <FormBadge form={p.form} />}
+                    </View>
+                  )}
+                  <Text style={styles.playerSub} numberOfLines={2}>
+                    {sq ? `${ROLE_NAME[sq.role]} · ` : ''}Bat {p.bat}★ · Bowl {p.bowl}★{p.form === null ? ' · no matches yet' : ''}
+                  </Text>
+                </>
+              )}
+            </View>
             <Text style={styles.playerPower}>{p.power.toFixed(1)}</Text>
-          </View>
           </>
         );
-        const rowStyle = [styles.player, i === 0 && { borderTopWidth: 0 }, picked && styles.picked];
+        const rowStyle = [styles.player, picked && styles.picked];
         // The row picks the player; ⇅ sits beside it (a button can't hold another).
         return (
           <Rise key={p.name} index={Math.min(i, 9)} step={35}>
+            {i > 0 && <View style={styles.hair} />}
             {edit ? (
               <View style={[rowStyle, { paddingVertical: 0 }]}>
                 <PressableScale
@@ -216,7 +253,7 @@ function SideCard({
                   {row}
                 </PressableScale>
                 <PressableScale accessibilityLabel={`Move ${p.name} to ${edit.other}`} hitSlop={7} onPress={() => edit.onMove(p.name)} style={styles.move}>
-                  <Ionicons name="swap-vertical" size={16} color={colors.muted} />
+                  <Icon name="swap-vertical" size={16} color={colors.muted} />
                 </PressableScale>
               </View>
             ) : (
@@ -236,6 +273,14 @@ function verdict(names: [string, string], a: SideStrength, b: SideStrength): str
   return `${a.power > b.power ? names[0] : names[1]} ${d < 0.6 ? 'just ahead' : 'stronger'} by ${d.toFixed(1)} a player`;
 }
 
+/** The same verdict, short enough for the page's big title: "Royals just ahead on form". */
+function headline(names: [string, string], a: SideStrength, b: SideStrength): string {
+  const d = Math.round(Math.abs(a.power - b.power) * 10) / 10;
+  if (d < 0.2) return 'Dead level on form';
+  const lead = a.power > b.power ? names[0] : names[1];
+  return `${ownTeamTheme(lead)?.label ?? lead} ${d < 0.6 ? 'just ahead' : 'stronger'} on form`;
+}
+
 /** The two usual sides (the club's own, else the last pair kept), then any other side kept from a one-off match. */
 function splitSides<T extends { team: Team }>(sides: T[]): { usual: T[]; others: T[] } {
   const own = sides.filter((x) => ownTeamTheme(x.team.name));
@@ -244,8 +289,8 @@ function splitSides<T extends { team: Team }>(sides: T[]): { usual: T[]; others:
 }
 
 /**
- * The hero of the tab: a big badge card for each usual side in its colours, with its record, its last five results
- * and its strength. The whole card opens the side's page.
+ * The hero of the tab: a big card for each usual side in its own colours, its crest in a glass disc, its strength
+ * huge, its record and its last five results. The whole card opens the side's page.
  */
 function TeamDoors({ table }: { table: Map<string, Strength> }) {
   const { savedTeams, matches } = useMatches();
@@ -253,9 +298,8 @@ function TeamDoors({ table }: { table: Map<string, Strength> }) {
   const { usual } = splitSides(savedTeams.filter((t) => t.players.length >= 2).map((team) => ({ team })));
   if (!usual.length) return null;
   return (
-    <View style={styles.doors}>
+    <View style={[styles.doors, wide && { gap: space.lg }]}>
       {usual.map(({ team }, i) => {
-        const th = teamTheme(team.name);
         const t = teamProfile(matches, team.name);
         const power = sideStrength(team.players.filter((p) => !p.common).map((p) => strengthOf(table, p.name))).power;
         const form = recentResults(matches, team.name);
@@ -271,37 +315,33 @@ function TeamDoors({ table }: { table: Map<string, Strength> }) {
               wrapStyle={{ flex: 1, minWidth: 0 }}
               style={{ flex: 1 }}
             >
-              <LinearGradient colors={th.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.door, wide && styles.doorWide]}>
-                <OvalGround opacity={0.08} />
-                <PitchStripes opacity={0.04} tint="255,255,255" />
-                <TeamWash color={th.accent} strength={0.22} />
-                <Sheen />
-                <View style={styles.doorTop}>
-                  <TeamCrest name={team.name} size={wide ? 92 : 68} />
-                  <View style={styles.doorScore}>
-                    <CountUp value={power} format={(n) => n.toFixed(1)} delay={300} style={[styles.doorPower, wide && { fontSize: 44, lineHeight: 48 }]} />
-                    <Text style={styles.doorPowerKey}>Strength /10</Text>
-                  </View>
-                </View>
-                <Text style={[styles.doorName, wide && { fontSize: 30, lineHeight: 34 }]} numberOfLines={2}>
+              <LinearGradient colors={sideTint(team.name)} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={[styles.door, wide && styles.doorWide]}>
+                <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.16)', 'rgba(255,255,255,0)']} locations={[0, 0.5]} style={StyleSheet.absoluteFill} />
+                <Glass tone="onColor" style={[styles.doorDisc, wide && styles.doorDiscWide]}>
+                  <TeamCrest name={team.name} size={wide ? 64 : 44} />
+                </Glass>
+                <Text style={[styles.doorName, wide && { fontSize: 28, lineHeight: 32, minHeight: 64 }]} numberOfLines={2}>
                   {team.name}
                 </Text>
+                <View style={styles.doorPowerRow}>
+                  <CountUp value={power} format={(n) => n.toFixed(1)} style={[styles.doorPower, wide && { fontSize: 88, lineHeight: 92, letterSpacing: -3.5 }]} />
+                  <Text style={styles.doorOf}>/10</Text>
+                </View>
+                <Text style={styles.doorKey}>Strength</Text>
                 <Text style={styles.doorRecord} numberOfLines={1}>
                   {t.played ? `${t.played} played · ${t.won}W ${t.lost}L` : 'No matches yet'}
                 </Text>
                 {series.length > 0 && (
                   <View style={styles.doorCups} accessibilityLabel={`${titles} series won`}>
-                    <Ionicons name="trophy" size={13} color={colors.gold} />
-                    <Text style={styles.doorCupsText}>
-                      {titles} series won
-                    </Text>
+                    <Icon name="trophy" size={13} color="#FFFFFF" />
+                    <Text style={styles.doorCupsText}>{titles} series won</Text>
                   </View>
                 )}
-                {form.length > 0 && <FormChips results={form} size={wide ? 26 : 21} accent={th.accent} onAccent={th.onAccent} onDark delay={300 + i * 150} />}
-                <View style={[styles.doorGo, { backgroundColor: th.accent }]}>
-                  <Text style={[styles.doorGoText, { color: th.onAccent }]}>View team</Text>
-                  <Ionicons name="arrow-forward" size={15} color={th.onAccent} />
-                </View>
+                {form.length > 0 && <FormPills results={form} size={wide ? 26 : 20} />}
+                <Glass tone="onColor" style={styles.doorGo}>
+                  <Text style={styles.doorGoText}>View team</Text>
+                  <Icon name="arrow-forward" size={15} color="#FFFFFF" />
+                </Glass>
               </LinearGradient>
             </PressableScale>
           </Rise>
@@ -329,8 +369,8 @@ function CompareCard({ a, b }: { a: { name: string; s: SideStrength }; b: { name
           </View>
         ))}
       </View>
-      <Tug edge={a.s.power / total} style={styles.tug} leftStyle={[styles.tugSide, { backgroundColor: ta, borderTopLeftRadius: 8, borderBottomLeftRadius: 8 }]} rightStyle={[styles.tugSide, { backgroundColor: tb, borderTopRightRadius: 8, borderBottomRightRadius: 8 }]} />
-      <Text style={styles.compareHint}>Strength out of 10, averaged per player.</Text>
+      <Tug edge={a.s.power / total} style={styles.tug} leftStyle={[styles.tugSide, { backgroundColor: ta, borderTopLeftRadius: 5, borderBottomLeftRadius: 5 }]} rightStyle={[styles.tugSide, { backgroundColor: tb, borderTopRightRadius: 5, borderBottomRightRadius: 5 }]} />
+      <Text style={styles.compareHint}>Strength out of 10, averaged per player</Text>
     </Card>
   );
 }
@@ -345,7 +385,7 @@ function StrengthView({ table }: { table: Map<string, Strength> }) {
   if (!sides.length) {
     return (
       <Card>
-        <Text style={styles.hint}>No saved sides yet. Start a match and its two sides are kept here, or make two even ones in Recommend.</Text>
+        <Text style={styles.hint}>No saved sides yet.</Text>
       </Card>
     );
   }
@@ -362,6 +402,7 @@ function StrengthView({ table }: { table: Map<string, Strength> }) {
           <CompareCard a={{ name: a.team.name, s: a.s }} b={{ name: b.team.name, s: b.s }} />
         </FadeIn>
       )}
+      <SectionLabel sub="best first">Squads</SectionLabel>
       {/* On a tablet or laptop the two usual sides stand side by side, player against player. */}
       <Columns tablet={2} gap={space.md}>
         {usual.map((x, i) => (
@@ -378,43 +419,59 @@ function StrengthView({ table }: { table: Map<string, Strength> }) {
           accessibilityLabel={showOthers ? 'Hide the other sides' : `Show the other ${others.length} sides`}
           style={styles.fold}
         >
-          <Text style={styles.foldText}>Other sides ({others.length})</Text>
-          <Ionicons name={showOthers ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+          <View style={styles.foldIcon}>
+            <Icon name="people-outline" size={17} color={colors.accentInk} />
+          </View>
+          <Text style={styles.foldText}>Other sides</Text>
+          <Text style={styles.foldCount}>{others.length}</Text>
+          <Icon name={showOthers ? 'chevron-up' : 'chevron-down'} size={16} color={colors.faint} />
         </PressableScale>
       )}
       {showOthers &&
         (wide ? (
           <Columns tablet={2} laptop={desk ? 3 : 2} gap={space.md}>
             {others.map((x, i) => (
-              <View key={x.team.id} style={{ flex: 1 }}>{card(x, i + 2)}</View>
+              <View key={x.team.id} style={{ flex: 1 }}>
+                {card(x, i + 2)}
+              </View>
             ))}
           </Columns>
         ) : (
           others.map((x, i) => <View key={x.team.id}>{card(x, i + 2)}</View>)
         ))}
-      <Text style={styles.hint}>
+      <Text style={styles.footnote}>
         Strength is out of 10: mostly each player’s form (their last five match ratings), steadied by their stars so one
         big game doesn’t swing it. A player with no matches yet plays to their stars.
       </Text>
     </View>
   );
 }
-/** One action under the sides: an icon and its few words; `label` is the whole sentence for screen readers. */
+/** One action under the sides, a row in a grouped list: an icon and its few words; `label` is the whole sentence for screen readers. */
 function Action({ icon, text, label, onPress, armed, disabled }: { icon: IconName; text: string; label: string; onPress: () => void; armed?: boolean; disabled?: boolean }) {
-  // On a tablet or laptop they share the bar's width, so each row of them ends on the bar's right edge.
-  const { wide } = useLayout();
   return (
-    <PressableScale
-      accessibilityLabel={label}
-      disabled={disabled}
-      scaleTo={0.94}
-      onPress={onPress}
-      wrapStyle={wide && { flexGrow: 1 }}
-      style={[styles.action, wide && { justifyContent: 'center' }, armed && styles.actionArmed]}
-    >
-      <Ionicons name={icon} size={17} color={armed ? colors.onAccent : colors.text} />
-      <Text style={[styles.actionText, armed && { color: colors.onAccent }]}>{text}</Text>
+    <PressableScale accessibilityLabel={label} disabled={disabled} scaleTo={0.98} onPress={onPress} style={styles.action}>
+      <View style={[styles.actionIcon, armed && { backgroundColor: colors.gold }]}>
+        <Icon name={icon} size={17} color={armed ? colors.onAccent : colors.accentInk} />
+      </View>
+      <Text style={[styles.actionText, armed && { color: colors.gold }]} numberOfLines={1}>
+        {text}
+      </Text>
     </PressableScale>
+  );
+}
+
+/** Rows in one grouped card, a hairline between each, inset under the words. */
+function Group({ rows }: { rows: (ReactElement | false | null | undefined)[] }) {
+  const shown = rows.filter((r): r is ReactElement => Boolean(r));
+  return (
+    <View style={styles.group}>
+      {shown.map((r, i) => (
+        <Fragment key={i}>
+          {i > 0 && <View style={[styles.hair, { marginLeft: 64 }]} />}
+          {r}
+        </Fragment>
+      ))}
+    </View>
   );
 }
 
@@ -449,7 +506,7 @@ function LineupCard({
   const [arming, setArming] = useState(false);
   const s = l.sides.map((side) => sideStrength(side.players.map((n) => strengthOf(table, n))));
   return (
-    <Card style={[{ gap: space.sm }, fill && { flex: 1 }]}>
+    <Card style={[{ gap: space.md }, fill && { flex: 1 }]}>
       <View style={styles.lineupHead}>
         <Text style={styles.lineupTitle} numberOfLines={1}>
           {l.sides[0].name} v {l.sides[1].name}
@@ -457,15 +514,16 @@ function LineupCard({
         <Text style={styles.count}>{new Date(l.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</Text>
       </View>
       {l.sides.map((side, i) => (
-        <Text key={i} style={styles.hint} numberOfLines={2}>
-          <Text style={{ color: inkOf(side.name, i), fontFamily: font.bold }}>
-            {side.name} {s[i].total.toFixed(1)}
+        <View key={i} style={styles.lineupSide}>
+          <Text style={[styles.lineupSideName, { color: inkOf(side.name, i) }]} numberOfLines={1}>
+            {side.name} <Text style={styles.lineupTotal}>{s[i].total.toFixed(1)}</Text>
           </Text>
-          {'  '}
-          {side.players.map((n) => (side.captain && nameKey(n) === nameKey(side.captain) ? `${n} (c)` : n)).join(', ')}
-        </Text>
+          <Text style={styles.hint} numberOfLines={2}>
+            {side.players.map((n) => (side.captain && nameKey(n) === nameKey(side.captain) ? `${n} (c)` : n)).join(', ')}
+          </Text>
+        </View>
       ))}
-      <Text style={styles.playerSub}>Total strength on today’s form, so it moves as players’ form does.</Text>
+      <Text style={styles.footnote}>Strength on today’s form.</Text>
       <View style={styles.wrap}>
         {onStartAllowed && <Chip icon="play" label="Start a match" onPress={onStart} />}
         <Chip icon="create-outline" label="Edit" onPress={onEdit} />
@@ -676,168 +734,178 @@ function RecommendView({ table }: { table: Map<string, Strength> }) {
     <View style={{ gap: space.md }}>
       {/* A tablet or laptop: who's playing and the captains side by side, then the two sides side by side. */}
       <Columns weights={[3, 2]} gap={space.md} stretch>
-      <View style={wide && { flex: 1 }}>
-      <SectionLabel right={<Text style={styles.count}>{playing.length} playing</Text>}>Who’s playing today</SectionLabel>
-      <Card style={[{ gap: space.sm }, wide && { flex: 1 }]}>
-        <Text style={styles.hint}>Tap anyone who isn’t here to leave them out. Add anyone else as a guest: they count as an average player.</Text>
-        <View style={styles.wrap}>
-          {lastMatch && <Chip icon="refresh" label="Same as last match" onPress={sameAsLast} />}
-          <Chip icon="close-circle-outline" label="Clear all" disabled={playing.length === 0} onPress={clearAll} />
+        <View style={wide && { flex: 1 }}>
+          <SectionLabel flush={!wide} right={<Text style={styles.count}>{playing.length} playing</Text>}>
+            Who’s playing today
+          </SectionLabel>
+          {/* Straight on the page, so the chips stand out as chips. */}
+          <View style={[{ gap: space.md }, wide && { flex: 1 }]}>
+            <Text style={styles.hint}>Tap to leave someone out.</Text>
+            <View style={styles.wrap}>
+              {lastMatch && <Chip icon="refresh" label="Same as last match" onPress={sameAsLast} />}
+              <Chip icon="close-circle-outline" label="Clear all" disabled={playing.length === 0} onPress={clearAll} />
+            </View>
+            <View style={styles.wrap}>
+              {everyone.map((p) => (
+                <Chip key={p.name} label={p.name} selected={!out.has(nameKey(p.name))} onPress={() => toggle(p.name)} />
+              ))}
+              {guests.map((g) => (
+                <Chip key={`guest-${g}`} icon="close" tone="violet" selected label={`${g} · guest`} onPress={() => (setGuests((x) => x.filter((n) => n !== g)), fresh())} />
+              ))}
+            </View>
+            <View style={styles.guestRow}>
+              <TextInput
+                value={guestDraft}
+                onChangeText={setGuestDraft}
+                onSubmitEditing={addGuest}
+                placeholder="Add a guest"
+                placeholderTextColor={colors.faint}
+                style={styles.guestInput}
+                maxLength={24}
+                autoCapitalize="words"
+                returnKeyType="done"
+              />
+              <Chip icon="person-add-outline" label="Add" disabled={!guestDraft.trim()} onPress={addGuest} />
+            </View>
+            <NameSuggestions value={guestDraft} taken={playing.map((p) => p.name)} onPick={setGuestDraft} />
+          </View>
         </View>
-        <View style={styles.wrap}>
-          {everyone.map((p) => (
-            <Chip key={p.name} label={p.name} selected={!out.has(nameKey(p.name))} onPress={() => toggle(p.name)} />
-          ))}
-          {guests.map((g) => (
-            <Chip key={`guest-${g}`} icon="close" tone="violet" selected label={`${g} · guest`} onPress={() => (setGuests((x) => x.filter((n) => n !== g)), fresh())} />
-          ))}
+        <View style={wide && { flex: 1 }}>
+          <SectionLabel flush={wide} right={<Text style={styles.count}>{caps.length ? `${caps.length} of 2` : 'Optional'}</Text>}>
+            Captains
+          </SectionLabel>
+          <View style={[{ gap: space.md }, wide && { flex: 1 }]}>
+            <Text style={styles.hint}>Up to two, one per side.</Text>
+            <View style={styles.wrap}>
+              {playing.map((p) => {
+                const at = caps.findIndex((c) => nameKey(c) === nameKey(p.name));
+                return <Chip key={p.name} label={at >= 0 ? `${p.name} · ${names[at]}` : p.name} tone={at === 1 ? 'violet' : 'accent'} selected={at >= 0} onPress={() => toggleCaptain(p.name)} />;
+              })}
+            </View>
+          </View>
         </View>
-        <View style={styles.guestRow}>
-          <TextInput
-            value={guestDraft}
-            onChangeText={setGuestDraft}
-            onSubmitEditing={addGuest}
-            placeholder="Add a guest"
-            placeholderTextColor={colors.faint}
-            style={styles.guestInput}
-            maxLength={24}
-            autoCapitalize="words"
-            returnKeyType="done"
-          />
-          <Chip icon="person-add-outline" label="Add" disabled={!guestDraft.trim()} onPress={addGuest} />
-        </View>
-        <NameSuggestions value={guestDraft} taken={playing.map((p) => p.name)} onPick={setGuestDraft} />
-      </Card>
-      </View>
-      <View style={wide && { flex: 1 }}>
-      <SectionLabel right={<Text style={styles.count}>{caps.length ? `${caps.length} of 2` : 'Optional'}</Text>}>Captains</SectionLabel>
-      <Card style={[{ gap: space.sm }, wide && { flex: 1 }]}>
-        <Text style={styles.hint}>Pick up to two and they lead opposite sides; the rest are shared out around them.</Text>
-        <View style={styles.wrap}>
-          {playing.map((p) => {
-            const at = caps.findIndex((c) => nameKey(c) === nameKey(p.name));
-            return <Chip key={p.name} label={at >= 0 ? `${p.name} · ${names[at]}` : p.name} tone={at === 1 ? 'violet' : 'accent'} selected={at >= 0} onPress={() => toggleCaptain(p.name)} />;
-          })}
-        </View>
-      </Card>
-      </View>
       </Columns>
 
       {split && lists && strength ? (
         <>
           <View>
-          <SectionLabel right={edited ? <Text style={styles.count}>Edited by you</Text> : undefined}>Two even sides</SectionLabel>
-          <Card style={[styles.even, { flexDirection: 'column', alignItems: 'stretch' }]}>
-            <View style={{ flexDirection: 'row', gap: space.md }}>
-              <Ionicons name={edited && uneven ? 'warning-outline' : 'scale-outline'} size={22} color={edited && uneven ? colors.gold : colors.accentInk} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.evenTitle}>
-                  {strength[0].total.toFixed(1)} v {strength[1].total.toFixed(1)}
-                  <Text style={styles.evenUnit}>  total strength</Text>
-                </Text>
-                <Text style={styles.hint}>
-                  {apart < 0.5
-                    ? edited
-                      ? 'Still as even as they come. '
-                      : 'As even as they come. '
-                    : edited
-                    ? `${names[ahead]} are ${apart.toFixed(1)} stronger in total${uneven ? ': not quite even any more' : ''}. `
-                    : `${names[ahead]} are ${apart.toFixed(1)} stronger in total, the closest these players split. `}
-                  {strength[0].keepers && strength[1].keepers ? 'A keeper each, ' : ''}
-                  {strength[0].bowlers} and {strength[1].bowlers} bowlers.
-                  {lists[0].length !== lists[1].length
-                    ? ` ${lists[0].length > lists[1].length ? names[0] : names[1]} have ${Math.abs(lists[0].length - lists[1].length) === 1 ? 'a player' : `${Math.abs(lists[0].length - lists[1].length)} players`} more, so the other side gets the stronger players.`
-                    : ''}
-                </Text>
+            <SectionLabel sub={edited ? 'edited by you' : undefined}>Two even sides</SectionLabel>
+            <Card style={styles.even}>
+              <View style={styles.evenHead}>
+                <View style={[styles.evenIcon, edited && uneven && { backgroundColor: colors.goldDim }]}>
+                  <Icon name={edited && uneven ? 'warning-outline' : 'scale-outline'} size={20} color={edited && uneven ? colors.gold : colors.accentInk} />
+                </View>
+                <Text style={styles.evenUnit}>Total strength</Text>
               </View>
-            </View>
-            <View style={{ marginTop: space.md, gap: 6 }}>
               <View style={styles.compareRow}>
-                <Text style={[styles.tugName, { color: inkOf(names[0], 0) }]} numberOfLines={1}>{names[0]}</Text>
-                <Text style={[styles.tugName, { color: inkOf(names[1], 1), textAlign: 'right' }]} numberOfLines={1}>{names[1]}</Text>
+                {[0, 1].map((i) => (
+                  <View key={i} style={[styles.compareSide, i === 1 && { alignItems: 'flex-end' }]}>
+                    <Text style={[styles.evenTitle, { color: inkOf(names[i], i) }]}>{strength[i].total.toFixed(1)}</Text>
+                    <Text style={styles.compareName} numberOfLines={1}>
+                      {names[i]}
+                    </Text>
+                  </View>
+                ))}
               </View>
               <Tug
                 edge={strength[0].total / (strength[0].total + strength[1].total || 1)}
                 style={styles.tug}
-                leftStyle={[styles.tugSide, { backgroundColor: tintOf(names[0], 0), borderTopLeftRadius: 8, borderBottomLeftRadius: 8 }]}
-                rightStyle={[styles.tugSide, { backgroundColor: tintOf(names[1], 1), borderTopRightRadius: 8, borderBottomRightRadius: 8 }]}
+                leftStyle={[styles.tugSide, { backgroundColor: tintOf(names[0], 0), borderTopLeftRadius: 5, borderBottomLeftRadius: 5 }]}
+                rightStyle={[styles.tugSide, { backgroundColor: tintOf(names[1], 1), borderTopRightRadius: 5, borderBottomRightRadius: 5 }]}
               />
-            </View>
-            {suggestion && (
-              <View style={styles.suggest}>
-                <Text style={styles.suggestText}>
-                  To even it up, {fixText(suggestion.fix, names)}: {suggestion.strength[0].total.toFixed(1)} v {suggestion.strength[1].total.toFixed(1)} in total
-                  {suggestion.fix.kind === 'move' ? ', and the sides level in numbers' : ''}. The players you moved stay where you put them.
-                </Text>
-                <Button icon="git-compare-outline" label="Even it up" onPress={evenUp} />
-              </View>
-            )}
-          </Card>
+              <Text style={styles.hint}>
+                {apart < 0.5
+                  ? edited
+                    ? 'Still as even as they come. '
+                    : 'As even as they come. '
+                  : edited
+                    ? `${names[ahead]} are ${apart.toFixed(1)} stronger in total${uneven ? ': not quite even any more' : ''}. `
+                    : `${names[ahead]} are ${apart.toFixed(1)} stronger in total, the closest these players split. `}
+                {strength[0].keepers && strength[1].keepers ? 'A keeper each, ' : ''}
+                {strength[0].bowlers} and {strength[1].bowlers} bowlers.
+                {lists[0].length !== lists[1].length
+                  ? ` ${lists[0].length > lists[1].length ? names[0] : names[1]} have ${Math.abs(lists[0].length - lists[1].length) === 1 ? 'a player' : `${Math.abs(lists[0].length - lists[1].length)} players`} more, so the other side gets the stronger players.`
+                  : ''}
+              </Text>
+              {suggestion && (
+                <View style={styles.suggest}>
+                  <Text style={styles.suggestText}>
+                    To even it up, {fixText(suggestion.fix, names)}: {suggestion.strength[0].total.toFixed(1)} v {suggestion.strength[1].total.toFixed(1)} in total
+                    {suggestion.fix.kind === 'move' ? ', and the sides level in numbers' : ''}. The players you moved stay where you put them.
+                  </Text>
+                  <Button icon="git-compare-outline" label="Even it up" onPress={evenUp} />
+                </View>
+              )}
+            </Card>
           </View>
-          <Text style={styles.hint}>
+          <Text style={styles.footnote}>
             {pickedNow
               ? `${pickedNow} picked: tap a player in ${names[1 - sideOf(pickedNow)]} to swap them, or ${pickedNow} again to let go.`
-              : 'To change the sides, tap a player and then one on the other side to swap them, or ⇅ to send one across. Tap a side’s name to rename it.'}
+              : 'Tap two players to swap them. ⇅ sends one across.'}
           </Text>
           <Columns tablet={2} gap={space.md}>
-          {lists.map((_, i) => {
-            const cap = captainOf(i);
-            return (
-              <SideCard
-                key={i}
-                fill={wide}
-                name={names[i]}
-                s={strength[i]}
-                i={i}
-                byTotal
-                captain={cap}
-                note={cap ? `led by ${cap}` : undefined}
-                tagged={tagged}
-                edit={{
-                  other: names[1 - i],
-                  picked: pickedNow,
-                  onRename: (name) => setRenamed((r) => (i ? [r[0], name] : [name, r[1]])),
-                  onPick: pick,
-                  onMove: move,
-                }}
-              />
-            );
-          })}
+            {lists.map((_, i) => {
+              const cap = captainOf(i);
+              return (
+                <SideCard
+                  key={i}
+                  fill={wide}
+                  name={names[i]}
+                  s={strength[i]}
+                  i={i}
+                  byTotal
+                  captain={cap}
+                  note={cap ? `led by ${cap}` : undefined}
+                  tagged={tagged}
+                  edit={{
+                    other: names[1 - i],
+                    picked: pickedNow,
+                    onRename: (name) => setRenamed((r) => (i ? [r[0], name] : [name, r[1]])),
+                    onPick: pick,
+                    onMove: move,
+                  }}
+                />
+              );
+            })}
           </Columns>
-          {/* On a tablet or laptop the actions are one bar: start across the top, the rest sharing a line under it. */}
-          <View style={wide ? styles.actionBar : { gap: space.md }}>
-          {access.score && <Button icon="play" label="Start a match with these sides" onPress={() => start(current())} />}
-          <View style={styles.actions}>
-            <Action
-              icon="shuffle"
-              text="Shuffle"
-              label={edited ? 'Shuffle: start again from a new split' : 'Shuffle: another even split'}
-              onPress={() => {
-                setSeed((s) => s + 1);
-                fresh();
-                toast.show('Another even split', 'info');
-              }}
+          {/* The one thing to do, then everything else as a calm list under it. */}
+          <View style={{ gap: space.md }}>
+            {access.score && <Button icon="play" label="Start a match with these sides" onPress={() => start(current())} />}
+            <Group
+              rows={[
+                <Action
+                  key="shuffle"
+                  icon="shuffle"
+                  text="Shuffle"
+                  label={edited ? 'Shuffle: start again from a new split' : 'Shuffle: another even split'}
+                  onPress={() => {
+                    setSeed((s) => s + 1);
+                    fresh();
+                    toast.show('Another even split', 'info');
+                  }}
+                />,
+                <Action key="undo" icon="arrow-undo-outline" text="Undo my changes" label="Back to the suggestion" disabled={!edited} onPress={() => (fresh(), toast.show('Back to the suggestion', 'info'))} />,
+                <Action key="share" icon="share-outline" text="Share picture" label="Share the line-up as a picture" onPress={() => share(current())} />,
+                access.admin && <Action key="keep" icon="bookmark-outline" text="Save for later" label="Save this line-up for later, under Saved line-ups" onPress={keep} />,
+                access.admin && (
+                  <Action
+                    key="replace"
+                    icon="swap-horizontal"
+                    text={saving ? 'Tap again to replace' : 'Replace usual sides'}
+                    armed={saving}
+                    label={saving ? `Tap again: ${names[0]} and ${names[1]} change` : `Make these the new ${names[0]} and ${names[1]}`}
+                    onPress={() => {
+                      if (saving) return save();
+                      setSaving(true);
+                      toast.show(`Tap again to make these the new ${names[0]} and ${names[1]}`, 'info');
+                    }}
+                  />
+                ),
+              ]}
             />
-            <Action icon="arrow-undo-outline" text="Undo my changes" label="Back to the suggestion" disabled={!edited} onPress={() => (fresh(), toast.show('Back to the suggestion', 'info'))} />
-            <Action icon="share-outline" text="Share picture" label="Share the line-up as a picture" onPress={() => share(current())} />
-            {access.admin && <Action icon="bookmark-outline" text="Save for later" label="Save this line-up for later, under Saved line-ups" onPress={keep} />}
-            {access.admin && (
-            <Action
-              icon="swap-horizontal"
-              text={saving ? 'Tap again to replace' : 'Replace usual sides'}
-              armed={saving}
-              label={saving ? `Tap again: ${names[0]} and ${names[1]} change` : `Make these the new ${names[0]} and ${names[1]}`}
-              onPress={() => {
-                if (saving) return save();
-                setSaving(true);
-                toast.show(`Tap again to make these the new ${names[0]} and ${names[1]}`, 'info');
-              }}
-            />
-            )}
-          </View>
           </View>
           {access.admin && (
-            <Text style={styles.hint}>
+            <Text style={styles.footnote}>
               Save for later keeps this line-up under Saved line-ups and changes nothing else. Replace usual sides makes these
               the players of {names[0]} and {names[1]} for every match from now on.
             </Text>
@@ -850,229 +918,266 @@ function RecommendView({ table }: { table: Map<string, Strength> }) {
       )}
 
       {lineups.length > 0 && (
-        <>
-          <View>
+        <View>
           <SectionLabel right={<Text style={styles.count}>{lineups.length}</Text>}>Saved line-ups</SectionLabel>
           <Columns tablet={2} laptop={desk ? 3 : 2} minItem={300} gap={space.md}>
-          {lineups.map((l) => (
-            <LineupCard
-              key={l.id}
-              fill={wide}
-              l={l}
-              table={table}
-              onStart={() => start(l.sides)}
-              onEdit={() => load(l)}
-              onShare={() => share(l.sides)}
-              onStartAllowed={access.score}
-              onDelete={
-                access.admin
-                  ? () => {
-                      deleteLineup(l.id);
-                      toast.show('Line-up deleted', 'info');
-                    }
-                  : undefined
-              }
-            />
-          ))}
+            {lineups.map((l) => (
+              <LineupCard
+                key={l.id}
+                fill={wide}
+                l={l}
+                table={table}
+                onStart={() => start(l.sides)}
+                onEdit={() => load(l)}
+                onShare={() => share(l.sides)}
+                onStartAllowed={access.score}
+                onDelete={
+                  access.admin
+                    ? () => {
+                        deleteLineup(l.id);
+                        toast.show('Line-up deleted', 'info');
+                      }
+                    : undefined
+                }
+              />
+            ))}
           </Columns>
-          </View>
-        </>
+        </View>
       )}
       {toast.element}
     </View>
   );
 }
 
-/** Strength or Recommend, said in plain words: each tool has a title and a line on what it does. */
+const TOOLS: { value: 'strength' | 'recommend'; label: string; line: string }[] = [
+  { value: 'strength', label: 'Strength', line: 'Compare the two squads, player for player.' },
+  { value: 'recommend', label: 'Recommend', line: 'Balanced sides for the next match, from whoever turns up.' },
+];
+
+/** Strength or Recommend: a segmented switch, and a grey line on what the picked one does. */
 function ToolBar({ view, onChange }: { view: 'strength' | 'recommend'; onChange: (v: 'strength' | 'recommend') => void }) {
-  const tools: { value: 'strength' | 'recommend'; title: string; line: string; icon: IconName }[] = [
-    { value: 'strength', title: 'Strength', line: 'Compare the two squads', icon: 'barbell-outline' },
-    { value: 'recommend', title: 'Recommend', line: 'Balanced sides for the next match', icon: 'scale-outline' },
-  ];
   return (
     <View style={styles.tools}>
-      {tools.map((t) => {
-        const on = t.value === view;
-        return (
-          <PressableScale
-            key={t.value}
-            accessibilityLabel={t.title}
-            accessibilityState={{ selected: on }}
-            scaleTo={0.96}
-            onPress={() => onChange(t.value)}
-            wrapStyle={{ flex: 1, minWidth: 0 }}
-            style={[styles.tool, on && styles.toolOn]}
-          >
-            <View style={styles.toolHead}>
-              <Ionicons name={t.icon} size={18} color={on ? colors.onAccent : colors.accentInk} />
-              <Text style={[styles.toolTitle, on && { color: colors.onAccent }]}>{t.title}</Text>
-            </View>
-            <Text style={[styles.toolLine, on && { color: colors.onAccent, opacity: 0.8 }]} numberOfLines={2}>
-              {t.line}
-            </Text>
-          </PressableScale>
-        );
-      })}
+      <Segmented options={TOOLS.map(({ value, label }) => ({ value, label }))} value={view} onChange={onChange} />
+      <Text style={styles.toolLine}>{TOOLS.find((t) => t.value === view)?.line}</Text>
     </View>
   );
 }
 
-/** The way into an auction: pick the two sides by bidding for players. */
+/** The way into an auction: pick the two sides by bidding for players. A gold tile, for the club's big night. */
 function AuctionEntry() {
   const { auctions } = useSquad();
   const last = auctions[0];
   return (
-    <Card style={styles.auction}>
-      <View style={styles.auctionIcon}>
-        <MaterialCommunityIcons name="gavel" size={24} color={colors.gold} />
+    <View style={styles.auction}>
+      <View style={styles.auctionTop}>
+        <View style={styles.auctionIcon}>
+          <Icon name="gavel" size={22} color={colors.gold} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.auctionTitle}>Pick the sides by auction</Text>
+          <Text style={styles.hint}>Captains bid. Sides build themselves.</Text>
+        </View>
       </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={styles.auctionTitle}>Pick the sides by auction</Text>
-        <Text style={styles.hint}>Two captains bid for the squad, player by player, and the sides write themselves.</Text>
-        {last && (
-          <PressableScale scaleTo={0.97} hitSlop={8} onPress={() => router.push({ pathname: '/auction/[id]', params: { id: last.id } })} accessibilityLabel="Open the last auction" style={{ alignSelf: 'flex-start', marginTop: 6 }}>
-            <Text style={styles.auctionLast}>
-              Last auction: {last.sides[0].name} v {last.sides[1].name} ›
+      {last && (
+        <PressableScale scaleTo={0.98} onPress={() => router.push({ pathname: '/auction/[id]', params: { id: last.id } })} accessibilityLabel="Open the last auction" style={styles.auctionLast}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.auctionLastKey}>Last auction</Text>
+            <Text style={styles.auctionLastText} numberOfLines={1}>
+              {last.sides[0].name} v {last.sides[1].name}
             </Text>
-          </PressableScale>
-        )}
-      </View>
-      <PressableScale scaleTo={0.94} onPress={() => router.push('/auction/new')} accessibilityLabel="Start an auction" style={styles.auctionBtn}>
+          </View>
+          <Icon name="chevron-forward" size={16} color={colors.faint} />
+        </PressableScale>
+      )}
+      <PressableScale scaleTo={0.96} onPress={() => router.push('/auction/new')} accessibilityLabel="Start an auction" style={styles.auctionBtn}>
+        <Icon name="gavel" size={17} color={colors.onAccent} />
         <Text style={styles.auctionBtnText}>Start an auction</Text>
-        <Ionicons name="arrow-forward" size={15} color={colors.onAccent} />
       </PressableScale>
-    </Card>
+    </View>
   );
 }
 
 export default function TeamsScreen() {
-  const { matches } = useMatches();
+  const { matches, savedTeams } = useMatches();
   const { squad } = useSquad();
   const table = useMemo(() => strengths(matches, squad), [matches, squad]);
   const [view, setView] = useState<'strength' | 'recommend'>('strength');
   const layout = useLayout();
+  const insets = useSafeAreaInsets();
+  const scrollY = useRef(new Animated.Value(0)).current;
+  // How the two usual sides compare, for the title: the page says it before you read a number.
+  const { usual } = splitSides(
+    savedTeams
+      .filter((t) => t.players.length >= 2)
+      .map((team) => ({ team, s: sideStrength(team.players.filter((p) => !p.common).map((p) => strengthOf(table, p.name))) })),
+  );
+  const [a, b] = usual;
+  const standing = a && b ? headline([a.team.name, b.team.name], a.s, b.s) : a ? `${a.team.name} and who else?` : 'Fair sides for the next match';
+
+  const body = (
+    <>
+      <ToolBar view={view} onChange={setView} />
+      {/* Both stay mounted: switching to Strength and back keeps the sides being worked on. */}
+      <View style={view === 'strength' ? null : styles.hidden}>
+        <StrengthView table={table} />
+      </View>
+      <View style={view === 'recommend' ? null : styles.hidden}>
+        <RecommendView table={table} />
+      </View>
+      <AuctionEntry />
+    </>
+  );
+
+  if (layout.wide)
+    return (
+      <Screen>
+        <ScrollView contentContainerStyle={widePad(layout.gutter)} keyboardShouldPersistTaps="handled">
+          <Page>
+            <WideHead title="Teams" sub={a && b ? `${standing}. The two sides, how strong they are, and fair teams for the next match` : 'Strength and fair sides'} />
+            <View style={{ gap: space.lg }}>
+              <TeamDoors table={table} />
+              {body}
+            </View>
+          </Page>
+        </ScrollView>
+      </Screen>
+    );
+
   return (
-    <Screen>
-      <ScrollView
-        contentContainerStyle={layout.wide ? widePad(layout.gutter) : styles.content}
+    <Screen style={{ paddingTop: 0 }}>
+      <Animated.ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + space.xl }]}
         keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: Platform.OS !== 'web' })}
       >
-        <Page>
-        {layout.wide ? (
-          <WideHead title="Teams" sub="The two sides, how strong they are, and fair teams for the next match" />
-        ) : (
-          <View style={styles.header}>
-            <Text style={styles.title}>Teams</Text>
-          </View>
-        )}
-        <View style={{ gap: space.md }}>
+        <Flood motif="ajrakh" tint={pairTint(a?.team.name, b?.team.name)} height={insets.top + (a ? 600 : 300)} />
+        <BigTitle onTint title="Teams" sub={standing} style={styles.bigTitle} />
+        <View style={{ gap: space.lg }}>
           <TeamDoors table={table} />
-          <SeamDivider />
-          <ToolBar view={view} onChange={setView} />
-          {/* Both stay mounted: switching to Strength and back keeps the sides being worked on. */}
-          <View style={view === 'strength' ? null : styles.hidden}>
-            <StrengthView table={table} />
-          </View>
-          <View style={view === 'recommend' ? null : styles.hidden}>
-            <RecommendView table={table} />
-          </View>
-          <AuctionEntry />
+          {body}
         </View>
-        </Page>
-      </ScrollView>
+      </Animated.ScrollView>
+      <ScrollEdgeBar y={scrollY} from={60} title="Teams" />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  sideLink: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', maxWidth: '100%' },
-  content: { padding: space.lg, paddingBottom: 130 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.lg },
-  title: { fontFamily: font.posterBlack, fontSize: 38, lineHeight: 42, color: colors.text, letterSpacing: -1.4 },
-  hint: { color: colors.muted, fontSize: 13, fontFamily: font.regular, lineHeight: 19 },
-  count: { color: colors.faint, fontSize: 12, fontFamily: font.semibold },
+  content: { padding: space.lg, paddingBottom: 132 },
+  bigTitle: { marginBottom: space.xl },
+  hint: { color: colors.muted, fontSize: 15, ...font.regular, lineHeight: 20 },
+  footnote: { color: colors.faint, fontSize: 13, ...font.regular, lineHeight: 18, paddingHorizontal: 4 },
+  count: { color: colors.faint, fontSize: 15, ...font.semibold, ...type.num },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-
-  compare: { gap: space.md },
-  compareRow: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
-  compareHint: { color: colors.faint, fontSize: 11, fontFamily: font.medium, textAlign: 'center' },
-  tug: { height: 14 },
-  tugSide: { height: 14 },
-  tugName: { flex: 1, fontSize: 12, fontFamily: font.bold },
-  compareSide: { flex: 1, minWidth: 0 },
-  comparePower: { fontFamily: font.posterBlack, fontSize: 40, lineHeight: 44, ...type.num },
-  compareName: { color: colors.text, fontSize: 15, fontFamily: font.bold },
-  verdict: { color: colors.text, fontSize: 19, lineHeight: 24, fontFamily: font.posterBlack, letterSpacing: -0.4, textAlign: 'center' },
-
-  sideHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, paddingLeft: 0, overflow: 'hidden' },
-  sideName: { color: colors.text, fontSize: 20, fontFamily: font.posterBlack },
-  sideNameInput: { padding: 0, borderBottomWidth: 1, borderBottomColor: colors.borderHi },
-  picked: { backgroundColor: colors.accentDim },
-  pickArea: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 10 },
-  move: { width: 30, height: 30, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.borderHi, alignItems: 'center', justifyContent: 'center' },
-  sideMeta: { color: colors.faint, fontSize: 12, fontFamily: font.medium, marginTop: 2 },
-  power: { fontFamily: font.posterBlack, fontSize: 30, lineHeight: 32, ...type.num },
-  powerOf: { fontSize: 14, color: colors.faint },
-  facts: { flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceHi },
-  fact: { flex: 1, alignItems: 'center', paddingVertical: space.sm },
-  factValue: { color: colors.text, fontSize: 15, fontFamily: font.bold, ...type.num },
-  factKey: { color: colors.faint, fontSize: 10, fontFamily: font.semibold, letterSpacing: 0.6, textTransform: 'uppercase', marginTop: 2 },
-  player: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 10, paddingHorizontal: space.lg, borderTopWidth: 1, borderTopColor: colors.border },
-  playerName: { color: colors.text, fontSize: 14, fontFamily: font.semibold },
-  playerSub: { color: colors.faint, fontSize: 11, fontFamily: font.medium, marginTop: 1 },
-  playerPower: { width: 34, textAlign: 'right', color: colors.text, fontSize: 15, fontFamily: font.posterBlack, ...type.num },
-  mark: { color: colors.accentInk, fontSize: 10, fontFamily: font.heavy },
-
   hidden: { display: 'none' },
+
+  // The two sides, each a card in its own colours on the page's flood.
   doors: { flexDirection: 'row', gap: space.md },
-  door: { flex: 1, borderRadius: radius.lg, padding: space.md, paddingTop: space.lg, gap: 8, overflow: 'hidden', borderWidth: 1, borderColor: hero.line, minHeight: 250 },
-  doorTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
-  doorScore: { alignItems: 'flex-end' },
-  doorPower: { color: hero.text, fontFamily: font.posterBlack, fontSize: 30, lineHeight: 34, ...type.num },
-  doorPowerKey: { color: hero.muted, fontSize: 9, fontFamily: font.semibold, letterSpacing: 0.6, textTransform: 'uppercase' },
-  doorWide: { padding: space.xl, minHeight: 300, gap: 10 },
-  doorName: { fontFamily: font.posterBlack, fontSize: 22, lineHeight: 26, color: hero.text, letterSpacing: -0.6 },
-  doorCups: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  doorCupsText: { color: colors.gold, fontSize: 12, fontFamily: font.bold },
-  doorRecord: { color: hero.muted, fontSize: 13, fontFamily: font.semibold, ...type.num },
-  doorGo: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 36, paddingHorizontal: space.md, borderRadius: radius.pill, marginTop: 'auto' },
-  doorGoText: { fontSize: 14, fontFamily: font.bold },
-  actionBar: { gap: space.md, padding: space.md, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  action: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: colors.surfaceHi, borderWidth: 1, borderColor: colors.border },
-  actionText: { color: colors.text, fontSize: 13, fontFamily: font.bold },
-  actionArmed: { backgroundColor: colors.gold, borderColor: colors.gold },
-  fold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceHi },
-  foldText: { color: colors.text, fontSize: 14, fontFamily: font.bold },
-  markDim: { color: colors.faint, fontSize: 10, fontFamily: font.heavy },
-  tag: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 4, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.gold },
-  tagText: { color: colors.onAccent, fontSize: 10, fontFamily: font.bold },
-  suggest: { gap: space.sm, marginTop: space.md, paddingTop: space.md, borderTopWidth: 1, borderTopColor: colors.border },
-  suggestText: { color: colors.text, fontSize: 13, fontFamily: font.semibold, lineHeight: 19 },
-  results: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 3, marginTop: 6 },
-  factsRule: { height: 1, backgroundColor: ink(0.08) },
-  rateCol: { alignItems: 'flex-end' },
-  subRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 2 },
-  tools: { flexDirection: 'row', gap: space.sm },
-  tool: { flex: 1, gap: 4, padding: space.md, minHeight: 74, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderHi },
-  toolOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  toolHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  toolTitle: { color: colors.text, fontSize: 16, fontFamily: font.posterBlack },
-  toolLine: { color: colors.muted, fontSize: 12, lineHeight: 16, fontFamily: font.medium },
-  auction: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.md, marginTop: space.sm },
-  auctionIcon: { width: 46, height: 46, borderRadius: radius.md, backgroundColor: colors.goldDim, alignItems: 'center', justifyContent: 'center' },
-  auctionTitle: { color: colors.text, fontSize: 16, fontFamily: font.posterBlack, marginBottom: 2 },
-  auctionLast: { color: colors.gold, fontSize: 12, fontFamily: font.bold },
-  auctionBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: space.lg, borderRadius: radius.pill, backgroundColor: colors.accent },
-  auctionBtnText: { color: colors.onAccent, fontSize: 14, fontFamily: font.heavy },
-  result: { width: 18, height: 18, borderRadius: 4, overflow: 'hidden', textAlign: 'center', lineHeight: 18, fontSize: 10, fontFamily: font.heavy, color: colors.muted, backgroundColor: colors.surfaceHi },
-  won: { backgroundColor: colors.accentDim, color: colors.accentInk },
-  lost: { backgroundColor: colors.dangerDim, color: colors.danger },
+  door: {
+    flex: 1,
+    borderRadius: 28,
+    padding: space.lg,
+    gap: 6,
+    overflow: 'hidden',
+    minHeight: 300,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.28)',
+    boxShadow: '0px 18px 40px rgba(0,0,0,0.28)',
+  },
+  doorWide: { padding: space.xl, minHeight: 360, gap: 10 },
+  doorDisc: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm },
+  doorDiscWide: { width: 96, height: 96, borderRadius: 48 },
+  doorName: { minHeight: 46, color: '#FFFFFF', fontSize: 20, lineHeight: 23, ...font.heavy, letterSpacing: -0.4 },
+  doorPowerRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: space.xs },
+  doorPower: { color: '#FFFFFF', fontSize: 60, lineHeight: 62, ...font.heavy, letterSpacing: -2.4, ...type.num },
+  doorOf: { color: 'rgba(255,255,255,0.6)', fontSize: 17, ...font.bold, marginBottom: 8, marginLeft: 2 },
+  doorKey: { color: 'rgba(255,255,255,0.8)', fontSize: 13, ...font.semibold, marginTop: -4 },
+  doorRecord: { color: '#FFFFFF', fontSize: 13, ...font.semibold, ...type.num, marginTop: space.xs },
+  doorCups: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  doorCupsText: { color: '#FFFFFF', fontSize: 13, ...font.semibold },
+  doorGo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, borderRadius: 20, marginTop: 'auto' },
+  doorGoText: { color: '#FFFFFF', fontSize: 15, ...font.semibold },
+  pills: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: space.xs, marginBottom: space.sm },
+  pill: { alignItems: 'center', justifyContent: 'center' },
+  pillText: { ...font.heavy, ...type.num },
+
+  tools: { gap: space.sm, marginTop: space.sm },
+  toolLine: { color: colors.muted, fontSize: 13, ...font.regular, textAlign: 'center' },
+
+  compare: { gap: space.md, borderRadius: 24 },
+  compareRow: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
+  compareHint: { color: colors.faint, fontSize: 13, ...font.regular },
+  tug: { height: 10 },
+  tugSide: { height: 10 },
+  compareSide: { flex: 1, minWidth: 0 },
+  comparePower: { ...font.heavy, fontSize: 52, lineHeight: 56, letterSpacing: -2, ...type.num },
+  compareName: { color: colors.muted, fontSize: 15, ...font.semibold },
+  verdict: { color: colors.text, fontSize: 22, lineHeight: 27, ...font.heavy, letterSpacing: -0.4 },
+
+  // A side as a grouped list: its head, its numbers in an inset panel, its players under hairlines.
+  sideCard: { padding: 0, overflow: 'hidden', borderRadius: 24 },
+  sideStripe: { height: 4 },
+  sideHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, paddingBottom: space.md },
+  sideLink: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', maxWidth: '100%' },
+  sideName: { color: colors.text, fontSize: 20, lineHeight: 25, ...font.bold, letterSpacing: -0.3 },
+  sideNameInput: { padding: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderHi },
+  sideMeta: { color: colors.muted, fontSize: 13, ...font.regular, marginTop: 2 },
+  power: { ...font.heavy, fontSize: 34, lineHeight: 38, letterSpacing: -1.2, ...type.num },
+  powerOf: { fontSize: 15, color: colors.faint, letterSpacing: 0 },
+  results: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm, paddingHorizontal: space.lg, paddingBottom: space.md },
+  facts: { flexDirection: 'row', marginHorizontal: space.lg, marginBottom: space.sm, paddingVertical: space.md, borderRadius: radius.lg, backgroundColor: colors.inset },
+  fact: { flex: 1, alignItems: 'center', gap: 2, paddingHorizontal: 2 },
+  factValue: { color: colors.text, fontSize: 17, ...font.bold, ...type.num },
+  factKey: { color: colors.muted, fontSize: 12, ...font.regular },
+  player: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.lg, minHeight: 64 },
+  picked: { backgroundColor: colors.accentDim },
+  pickArea: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
+  move: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.inset, alignItems: 'center', justifyContent: 'center' },
+  playerName: { color: colors.text, fontSize: 17, ...font.semibold },
+  playerSub: { color: colors.muted, fontSize: 13, ...font.regular, marginTop: 2 },
+  playerPower: { minWidth: 34, textAlign: 'right', color: colors.text, fontSize: 17, ...font.bold, ...type.num },
+  mark: { color: colors.accentInk, fontSize: 12, ...font.bold },
+  markDim: { color: colors.faint, fontSize: 12, ...font.semibold },
+  subRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 3 },
+  tag: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 4, paddingHorizontal: 8, height: 22, borderRadius: radius.pill, backgroundColor: colors.goldDim },
+  tagText: { color: colors.gold, fontSize: 12, ...font.semibold },
+  hair: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: space.lg + 40 + space.md },
+
+  fold: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingHorizontal: space.lg, borderRadius: radius.xl, backgroundColor: colors.surface },
+  foldIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.accentDim, alignItems: 'center', justifyContent: 'center' },
+  foldText: { flex: 1, color: colors.text, fontSize: 17, ...font.semibold },
+  foldCount: { color: colors.faint, fontSize: 17, ...font.regular, ...type.num },
+
+  group: { backgroundColor: colors.surface, borderRadius: radius.xl, overflow: 'hidden' },
+  action: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg },
+  actionIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.accentDim, alignItems: 'center', justifyContent: 'center' },
+  actionText: { flex: 1, color: colors.text, fontSize: 17, ...font.regular },
+
+  suggest: { gap: space.md, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  suggestText: { color: colors.text, fontSize: 15, ...font.semibold, lineHeight: 20 },
+  even: { gap: space.md, borderRadius: 24 },
+  evenHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  evenIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.accentDim, alignItems: 'center', justifyContent: 'center' },
+  evenTitle: { fontSize: 52, lineHeight: 56, ...font.heavy, letterSpacing: -2, ...type.num },
+  evenUnit: { color: colors.muted, fontSize: 15, ...font.semibold },
+
   guestRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  guestInput: { flex: 1, minWidth: 0, height: 44, paddingHorizontal: space.md, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, color: colors.text, fontSize: 14, fontFamily: font.regular },
+  guestInput: { flex: 1, minWidth: 0, height: 44, paddingHorizontal: space.lg, borderRadius: radius.pill, backgroundColor: colors.surface, color: colors.text, fontSize: 17, ...font.regular },
   lineupHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
-  lineupTitle: { flex: 1, color: colors.text, fontSize: 16, fontFamily: font.bold },
-  even: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, borderRadius: radius.lg },
-  evenTitle: { color: colors.text, fontSize: 18, fontFamily: font.posterBlack, marginBottom: 2 },
-  evenUnit: { color: colors.muted, fontSize: 12, fontFamily: font.semibold },
+  lineupTitle: { flex: 1, color: colors.text, fontSize: 17, ...font.semibold },
+  lineupSide: { gap: 2 },
+  lineupSideName: { fontSize: 15, ...font.bold },
+  lineupTotal: { ...type.num },
+
+  auction: { gap: space.md, padding: space.lg, borderRadius: 24, backgroundColor: colors.goldDim, marginTop: space.lg },
+  auctionTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  auctionIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.goldDim, alignItems: 'center', justifyContent: 'center' },
+  auctionTitle: { color: colors.text, fontSize: 20, lineHeight: 25, ...font.bold, marginBottom: 2 },
+  auctionLast: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 52, paddingHorizontal: space.lg, borderRadius: radius.lg, backgroundColor: colors.surface },
+  auctionLastKey: { color: colors.muted, fontSize: 13, ...font.regular },
+  auctionLastText: { color: colors.text, fontSize: 17, ...font.semibold },
+  auctionBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: radius.pill, backgroundColor: colors.accent },
+  auctionBtnText: { color: colors.onAccent, fontSize: 17, ...font.semibold },
 });

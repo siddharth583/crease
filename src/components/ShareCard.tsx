@@ -5,13 +5,13 @@ import { matchState, oversText, playerName, type InningsState } from '../engine/
 import { playerOfTheMatch, seriesState } from '../engine/stats.ts';
 import type { Match } from '../engine/types.ts';
 import { shareImage } from '../store/files.ts';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './Icon.tsx';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, font, ownTeamTheme } from '../theme.ts';
-import { OvalGround } from './cricket.tsx';
+import { Motif } from './Motif.tsx';
 import { Rise } from './motion.tsx';
 import { TeamCrest } from './TeamCrest.tsx';
-import { Button, PitchStripes, Sheet, type ToastTone } from './ui.tsx';
+import { Button, Sheet, type ToastTone } from './ui.tsx';
 import { pictureFileName } from '../engine/backup.ts';
 import { AppMark } from './AppMark.tsx';
 
@@ -49,8 +49,7 @@ function Card({ match, all }: { match: Match; all: Match[] }) {
   return (
     <View style={styles.card}>
       <LinearGradient colors={['#17402B', '#0D2418', '#07120C']} style={StyleSheet.absoluteFill} />
-      <PitchStripes opacity={0.05} tint="255,255,255" />
-      <OvalGround opacity={0.08} drift={false} />
+      <Motif kind="jaali" opacity={0.05} />
       <View style={styles.top}>
         <AppMark size={24} />
         <Text style={styles.brand}>CREASE</Text>
@@ -97,7 +96,7 @@ function Card({ match, all }: { match: Match; all: Match[] }) {
 
       {mom && (
         <LinearGradient colors={[C.brass, C.brassDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.mom}>
-          <Ionicons name="star" size={20} color={C.ink} />
+          <Icon name="star" size={20} color={C.ink} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.momLabel}>MAN OF THE MATCH</Text>
             <Text style={styles.momName} numberOfLines={1}>
@@ -164,26 +163,26 @@ export function ShareCardSheet({
 }
 
 const styles = StyleSheet.create({
-  frame: { borderRadius: 20, padding: 3, backgroundColor: 'rgba(221,182,110,0.35)', boxShadow: '0px 18px 40px rgba(0,0,0,0.35)' },
-  sheetNote: { color: colors.muted, fontSize: 13, fontFamily: font.medium, textAlign: 'center' },
+  frame: { borderRadius: 20, padding: 4, backgroundColor: 'rgba(221,182,110,0.35)', boxShadow: '0px 18px 40px rgba(0,0,0,0.35)' },
+  sheetNote: { color: colors.muted, fontSize: 13, ...font.medium, textAlign: 'center' },
   card: { width: 320, height: 420, backgroundColor: C.bg, borderRadius: 18, padding: 20, overflow: 'hidden' },
   brassEdge: { position: 'absolute', left: 0, right: 0, top: 0, height: 3, backgroundColor: C.brass },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  brand: { fontFamily: font.posterBlack, fontSize: 16, letterSpacing: 2.5, color: C.text },
-  date: { marginLeft: 'auto', color: C.muted, fontFamily: font.semibold, fontSize: 11 },
-  series: { color: C.brass, fontFamily: font.bold, fontSize: 10, letterSpacing: 1.2, marginTop: 12 },
-  kicker: { fontFamily: font.bold, fontSize: 10, letterSpacing: 2, marginTop: 14 },
-  headline: { fontFamily: font.posterBlack, fontSize: 34, lineHeight: 38, color: C.text, marginTop: 2, letterSpacing: -0.8 },
-  margin: { fontFamily: font.poster, fontSize: 15 },
-  scores: { marginTop: 14, gap: 8 },
-  team: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: C.line, backgroundColor: 'rgba(0,0,0,0.28)', borderRadius: 14, paddingVertical: 8, paddingHorizontal: 10 },
-  teamName: { fontFamily: font.bold, fontSize: 14, color: C.text },
-  teamScore: { fontFamily: font.posterBlack, fontSize: 24, color: C.text, fontVariant: ['tabular-nums'] },
-  overs: { fontFamily: font.poster, fontSize: 12, color: C.muted },
-  perf: { color: C.muted, fontFamily: font.semibold, fontSize: 10, marginTop: 1 },
-  mom: { marginTop: 'auto', borderRadius: 12, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  momLabel: { fontFamily: font.bold, fontSize: 8, letterSpacing: 1.4, color: C.ink, opacity: 0.7 },
-  momName: { fontFamily: font.posterBlack, fontSize: 18, lineHeight: 20, color: C.ink },
-  momLine: { fontFamily: font.bold, fontSize: 11, color: C.ink },
-  footer: { color: C.muted, fontFamily: font.bold, fontSize: 10, textAlign: 'center', marginTop: 8, textTransform: 'uppercase', letterSpacing: 1 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  brand: { ...font.posterBlack, fontSize: 16, letterSpacing: 2.5, color: C.text },
+  date: { marginLeft: 'auto', color: C.muted, ...font.semibold, fontSize: 11 },
+  series: { color: C.brass, ...font.bold, fontSize: 11, letterSpacing: 1.2, marginTop: 12 },
+  kicker: { ...font.bold, fontSize: 11, letterSpacing: 2, marginTop: 16 },
+  headline: { ...font.posterBlack, fontSize: 34, lineHeight: 38, color: C.text, marginTop: 2 },
+  margin: { ...font.poster, fontSize: 15 },
+  scores: { marginTop: 16, gap: 8 },
+  team: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: C.line, backgroundColor: 'rgba(0,0,0,0.28)', borderRadius: 14, paddingVertical: 8, paddingHorizontal: 12 },
+  teamName: { ...font.bold, fontSize: 15, color: C.text },
+  teamScore: { ...font.posterBlack, fontSize: 22, color: C.text, fontVariant: ['tabular-nums'] },
+  overs: { ...font.poster, fontSize: 12, color: C.muted },
+  perf: { color: C.muted, ...font.semibold, fontSize: 11, marginTop: 1 },
+  mom: { marginTop: 'auto', borderRadius: 12, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  momLabel: { ...font.bold, fontSize: 11, letterSpacing: 1.4, color: C.ink, opacity: 0.7 },
+  momName: { ...font.posterBlack, fontSize: 17, lineHeight: 20, color: C.ink },
+  momLine: { ...font.bold, fontSize: 11, color: C.ink },
+  footer: { color: C.muted, ...font.bold, fontSize: 11, textAlign: 'center', marginTop: 8, textTransform: 'uppercase', letterSpacing: 1 },
 });
