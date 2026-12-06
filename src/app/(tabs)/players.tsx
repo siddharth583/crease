@@ -1,11 +1,12 @@
 import { Icon } from '../../components/Icon.tsx';
+import { useAccess } from '../../store/sync.tsx';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlayerAvatar } from '../../components/Avatar.tsx';
-import { Flood, Glass, ScrollEdgeBar, GlassButton } from '../../components/Glass.tsx';
+import { AFTER_FLOOD, Flood, Glass, ScrollEdgeBar, GlassButton, useFloodEdge, FloodZone, HeroCard } from '../../components/Glass.tsx';
 import { useLayout, Page, widePad } from '../../components/layout.tsx';
 import { StatsNav } from '../../components/StatsNav.tsx';
 import { TeamCrest } from '../../components/TeamCrest.tsx';
@@ -13,7 +14,7 @@ import { BigTitle, Button, Chip, FadeIn, IconButton, inYear, matchYears, MetaPil
 import { battingAverage, bestFigures, bowlingAverage, bowlingOvers, careerStats, COMMON_TEAM, economy, strikeRate, type Career } from '../../engine/stats.ts';
 import { useMatches } from '../../store/matches.tsx';
 import { useSquad } from '../../store/squad.ts';
-import { colors, font, radius, space, type, sideTint } from '../../theme.ts';
+import { colors, font, radius, space, type, FIELD } from '../../theme.ts';
 
 type Board = 'batting' | 'bowling' | 'fielding';
 
@@ -96,14 +97,15 @@ function TintChip({ label, count, on, onPress }: { label: string; count?: number
  */
 function Podium({ top, board, wide }: { top: Career[]; board: Board; wide?: boolean }) {
   const unit = BOARDS[board].unit;
-  const steps = wide ? [120, 84, 60] : [92, 64, 46];
+  // The photos take what the steps give up, so the podium stays the same height.
+  const steps = wide ? [100, 68, 46] : [76, 52, 34];
   return (
     <View style={styles.podium}>
       {[1, 0, 2].map((i) => {
         const c = top[i];
         if (!c) return <View key={i} style={{ flex: 1 }} />;
         const first = i === 0;
-        const disc = first ? (wide ? 128 : 104) : wide ? 88 : 72;
+        const disc = first ? (wide ? 148 : 120) : wide ? 104 : 84;
         return (
           <PressableScale
             key={c.key}
@@ -115,7 +117,7 @@ function Podium({ top, board, wide }: { top: Career[]; board: Board; wide?: bool
           >
             <View>
               <Glass tone="onColor" style={[styles.disc, { width: disc, height: disc, borderRadius: disc / 2 }]}>
-                <PlayerAvatar name={c.name} size={disc - 16} />
+                <PlayerAvatar name={c.name} size={disc - 8} />
               </Glass>
               {first && (
                 <View style={styles.crown}>
@@ -143,9 +145,9 @@ function Podium({ top, board, wide }: { top: Career[]; board: Board; wide?: bool
 /** The leader's other figures, on glass under the podium. */
 function LeaderStats({ c, board }: { c: Career; board: Board }) {
   return (
-    <Glass tone="onColor" style={styles.leaderGlass}>
-      <StatRow onTint size={22} items={statsOf(c, board).map(([, label, value]) => ({ value, label }))} />
-    </Glass>
+    <HeroCard style={styles.leaderGlass}>
+      <StatRow size={22} items={statsOf(c, board).map(([, label, value]) => ({ value, label }))} />
+    </HeroCard>
   );
 }
 
@@ -289,6 +291,7 @@ function Table({ rows, board, desk }: { rows: { c: Career; rank: number }[]; boa
 }
 
 export default function Players() {
+  const access = useAccess();
   const { matches } = useMatches();
   const [board, setBoard] = useState<Board>('batting');
   const [query, setQuery] = useState('');
@@ -298,9 +301,11 @@ export default function Players() {
   const [team, setTeam] = useState<string | null>(null);
   // The squad decides who counts as one person across teams. A season counts only its own matches.
   const careers = useMemo(() => careerStats(inYear(matches, year)), [matches, squad, year]);
+  const allCareers = useMemo(() => careerStats(matches), [matches, squad]);
   const teams = useMemo(() => [...new Set(careers.map((c) => c.team).filter((t) => t !== COMMON_TEAM))].sort(), [careers]);
   const teamNow = team && teams.includes(team) ? team : null;
   const insets = useSafeAreaInsets();
+  const edge = useFloodEdge(insets.top + 600);
   const scrollY = useRef(new Animated.Value(0)).current;
 
   const q = query.trim().toLowerCase();
@@ -310,13 +315,13 @@ export default function Players() {
   const list = ranked
     .map((c, i) => ({ c, rank: i + 1 }))
     .filter(({ c }) => !searching || c.name.toLowerCase().includes(q) || c.team.toLowerCase().includes(q));
-  // The podium stays while searching, so the page doesn't jump under the thumb; the list below shows what's found.
+  // On a wide screen the filters sit above the podium, so it follows them; it stays while searching, so the page
+  // doesn't jump under the thumb.
   const podium = ranked.slice(0, 3);
-  const others = searching ? list : list.slice(3);
   const layout = useLayout();
   const key = `${board}-${year}-${teamNow}`;
   const leader = ranked[0];
-  const tint = sideTint(leader?.team);
+  const tint = FIELD;
   const unit = BOARDS[board].unit;
   const headline = leader
     ? `${leader.name} leads with ${mainOf(leader, board)} ${mainOf(leader, board) === 1 ? unit.replace(/s$/, '') : unit}`
@@ -383,10 +388,29 @@ export default function Players() {
           ? 'No one matches.'
           : 'Name players in a match to see them here.'}
       </Text>
-      {!careers.length && <Button label="Start a match" icon="add" onPress={() => router.push('/new')} style={{ alignSelf: 'flex-start', marginTop: space.md }} />}
+      {!careers.length && access.score && <Button label="Start a match" icon="add" onPress={() => router.push('/new')} style={{ alignSelf: 'flex-start', marginTop: space.md }} />}
     </View>
   );
   const sub = `${ranked.length} ${BOARDS[board].noun}${teamNow ? ` for ${teamNow}` : ''}${year ? ` in ${year}` : ' across every season'}`;
+
+  // On a phone the season and team chips sit under the hero, so they filter only the list beneath them: the hero
+  // (headline, pills, podium) always shows the whole board, every season and every team, and moves only with the
+  // Batting/Bowling/Fielding picker above it. Once a chip narrows the list, it shows everyone left, ranked from 1.
+  const top = (year === null ? careers : allCareers).filter((c) => BOARDS[board].has(c)).sort(BOARDS[board].sort);
+  const topLeader = top[0];
+  const topHeadline = topLeader
+    ? `${topLeader.name} leads with ${mainOf(topLeader, board)} ${mainOf(topLeader, board) === 1 ? unit.replace(/s$/, '') : unit}`
+    : allCareers.length
+      ? `No ${BOARDS[board].noun} here yet`
+      : 'No stats yet';
+  const narrowed = teamNow !== null || year !== null;
+  const phoneList = searching || narrowed ? list : list.slice(3);
+  const phoneLabel = searching ? 'Found' : 'Leaderboard';
+  const phoneSub = searching
+    ? `${list.length} found`
+    : narrowed
+      ? [teamNow, year].filter(Boolean).join(' · ')
+      : 'from number 4';
 
   // A tablet or laptop: the nav, the page's title large, the filters along one line, the top three on a panel in the
   // leader's colours, then the whole board as a table with a column for every number.
@@ -438,44 +462,41 @@ export default function Players() {
         scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: Platform.OS !== 'web' })}
       >
-        <Flood motif="leheriya" tint={tint} height={insets.top + (leader ? 1080 : 420)} />
+        <Flood motif="players" tint={tint} height={edge.height} fade={edge.fade} />
+        <FloodZone tint={tint} onLayout={edge.onLayout}>
         <View style={styles.topBar}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <StatsNav onTint />
           </View>
           <GlassButton icon="people-outline" label="The squad" onPress={() => router.push('/squad')} />
         </View>
-        <BigTitle onTint title="Stats" sub={headline} style={styles.bigTitle} />
-        <View style={styles.pills}>
-          <MetaPill onTint icon="people-outline" label={`${ranked.length} ${BOARDS[board].noun}`} />
-          <MetaPill onTint icon="calendar-outline" label={year ? String(year) : 'Every season'} />
-          {teamNow && <MetaPill onTint icon="shield-outline" label={teamNow} />}
-        </View>
+        <BigTitle onTint title="Stats" sub={topHeadline} style={styles.bigTitle} />
         <View style={styles.boardPicker}>
           {(['batting', 'bowling', 'fielding'] as const).map((b) => (
             <TintChip key={b} label={b[0]!.toUpperCase() + b.slice(1)} count={careers.filter((c) => BOARDS[b].has(c) && (!teamNow || c.team === teamNow)).length} on={board === b} onPress={() => setBoard(b)} />
           ))}
         </View>
 
-        {podium.length > 0 && leader && (
-          <FadeIn key={`p-${key}`} style={styles.hero}>
-            <Podium top={podium} board={board} />
-            <LeaderStats c={leader} board={board} />
+        {top.length > 0 && topLeader && (
+          <FadeIn key={`p-${board}`} style={styles.hero}>
+            <Podium top={top.slice(0, 3)} board={board} />
+            <LeaderStats c={topLeader} board={board} />
           </FadeIn>
         )}
+        </FloodZone>
 
-        <View style={styles.filtersPhone}>
+        <View style={[styles.filtersPhone, { marginTop: AFTER_FLOOD }]}>
           {yearChips}
           {teamChips}
           {search}
         </View>
 
-        {others.length > 0 && (
+        {phoneList.length > 0 && (
           <>
-            <SectionLabel sub={searching ? `${others.length} found` : 'from number 4'}>{searching ? 'Found' : 'Leaderboard'}</SectionLabel>
+            <SectionLabel sub={phoneSub}>{phoneLabel}</SectionLabel>
             <View style={styles.group}>
-              {others.map(({ c, rank }, i) => (
-                <Row key={`${key}-${c.key}`} c={c} rank={rank} board={board} last={i === others.length - 1} />
+              {phoneList.map(({ c, rank }, i) => (
+                <Row key={`${key}-${c.key}`} c={c} rank={rank} board={board} last={i === phoneList.length - 1} />
               ))}
             </View>
           </>

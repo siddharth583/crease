@@ -5,7 +5,7 @@ import { Animated, KeyboardAvoidingView, PanResponder, Platform, Pressable, Scro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BigTitle, Button, Card, Chip, IconButton, PressableScale, Screen, Segmented, Stepper, tap, useToast, WideHead } from '../components/ui.tsx';
-import { Flood, Glass, GlassButton } from '../components/Glass.tsx';
+import { AFTER_FLOOD, Flood, Glass, GlassButton, useFloodEdge, FloodZone } from '../components/Glass.tsx';
 import { TeamCrest } from '../components/TeamCrest.tsx';
 import { Columns, Page, useLayout } from '../components/layout.tsx';
 import { TossScene, type TossResult } from '../components/TossScene.tsx';
@@ -19,7 +19,7 @@ import { DEFAULT_TEAMS, HOUSE_RULES } from '../engine/squad.ts';
 import { fillSides, strengths } from '../engine/teams.ts';
 import { useSquad } from '../store/squad.ts';
 import { useAccess } from '../store/sync.tsx';
-import { colors, edge, radius, space, font, ownTeamTheme, pairTint, type, FIELD } from '../theme.ts';
+import { colors, edge, radius, space, font, ownTeamTheme, type, FIELD } from '../theme.ts';
 
 /** `captain` and `keeper` are indexes into `players`. */
 type Draft = { name: string; players: string[]; captain?: number; keeper?: number };
@@ -123,9 +123,9 @@ const sideColour = (name: string, side: 0 | 1) => ownTeamTheme(name)?.accent ?? 
 const OVERS = [5, 6, 8, 10, 12, 15, 20];
 
 /** A step's heading: its number in a green disc, what it is, and in grey what it's for. */
-function StepHead({ n, title, sub, flush }: { n: number; title: string; sub?: string; flush?: boolean }) {
+function StepHead({ n, title, sub, flush, top }: { n: number; title: string; sub?: string; flush?: boolean; top?: number }) {
   return (
-    <View style={[styles.step, flush && { marginTop: 0 }]} accessibilityRole="header" accessibilityLabel={`Step ${n}: ${title}${sub ? `, ${sub}` : ''}`}>
+    <View style={[styles.step, flush && { marginTop: 0 }, top !== undefined && { marginTop: top }]} accessibilityRole="header" accessibilityLabel={`Step ${n}: ${title}${sub ? `, ${sub}` : ''}`}>
       <View style={styles.stepNo}>
         <Text style={styles.stepNoText}>{n}</Text>
       </View>
@@ -423,6 +423,7 @@ function NoAccess({ why }: { why: string | null }) {
 
 function NewMatchScreen() {
   const insets = useSafeAreaInsets();
+  const edge = useFloodEdge(insets.top + 440);
   const { wide, desk, gutter } = useLayout();
   const { rematch, series: continueSeries, auction, sides } = useLocalSearchParams<{ rematch?: string; series?: string; auction?: string; sides?: string }>();
   const { savedTeams, rememberTeams, saveMatch, matches } = useMatches();
@@ -862,15 +863,18 @@ function NewMatchScreen() {
           ) : (
             <>
               {/* The page opens on the two sides' colours, the title white on them. */}
-              <Flood motif="kolam" tint={pairTint(names[0], names[1])} height={insets.top + 440} />
-              <View style={styles.topBar}>
-                <GlassButton icon="chevron-back" label="Back" onPress={back} />
-              </View>
-              <BigTitle onTint title={headTitle} sub={headTwo} />
-              <Text style={styles.heroLine}>{headSub}</Text>
-              <FaceOff names={names} teams={teams} />
+              <Flood motif="field" tint={FIELD} height={edge.height} fade={edge.fade} />
+              {/* Everything on the colour, measured, so the flood fades out just under the face-off and the steps start on the page. */}
+              <FloodZone tint={FIELD} onLayout={edge.onLayout}>
+                <View style={styles.topBar}>
+                  <GlassButton icon="chevron-back" label="Back" onPress={back} />
+                </View>
+                <BigTitle onTint title={headTitle} sub={headTwo} />
+                <Text style={styles.heroLine}>{headSub}</Text>
+                <FaceOff names={names} teams={teams} />
+              </FloodZone>
 
-              <StepHead n={1} title="The sides" sub="and who plays" />
+              <StepHead n={1} title="The sides" sub="and who plays" top={AFTER_FLOOD} />
               {auctionLink}
               <View style={{ gap: space.md }}>
                 {editor(0)}

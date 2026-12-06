@@ -2,29 +2,30 @@ import { Icon, type IconName } from '../../../components/Icon.tsx';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Fragment, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type TextStyle } from 'react-native';
-import { Flood, Glass, ScrollEdgeBar } from '../../../components/Glass.tsx';
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type TextStyle } from 'react-native';
+import { AFTER_FLOOD, Flood, Glass, ScrollEdgeBar, useFloodEdge, FloodZone } from '../../../components/Glass.tsx';
 import { ShareCardSheet } from '../../../components/ShareCard.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlayerAvatar } from '../../../components/Avatar.tsx';
-import { NameSuggestions } from '../../../components/NameSuggestions.tsx';
 import { OverEditSheet } from '../../../components/OverEditSheet.tsx';
+import { AddPlayerSheet, PlayerEditSheet } from '../../../components/PlayerEditSheet.tsx';
 import { ExportSheet } from '../../../components/ExportSheet.tsx';
 import { canChangeResult, ResultSheet } from '../../../components/ResultSheet.tsx';
 import { BallByBall, Partnerships, ChaseInsights, RunRace } from '../../../components/MatchCharts.tsx';
 import { FallOfWickets, Manhattan, RunMix, sideColors } from '../../../components/ScoreCharts.tsx';
-import { TeamCrest, TeamWash } from '../../../components/TeamCrest.tsx';
+import { TeamCrest } from '../../../components/TeamCrest.tsx';
 import { SeamDivider } from '../../../components/cricket.tsx';
+import { StumpsScreen } from '../../../components/ErrorBoundary.tsx';
 import { CountUp, Pulse, PopIn, Rise } from '../../../components/motion.tsx';
 import { BallChip, Button, Card, IconButton, MetaPill, PressableScale, Screen, SectionLabel, Segmented, Sheet, useToast, WideHead } from '../../../components/ui.tsx';
 import { Columns, Page, useLayout } from '../../../components/layout.tsx';
-import { BOWLER_WICKETS, dismissal, fairBalls, matchState, oversText, playerName, renamePlayer, replaceOver, retirements, setRetirement, type BatterLine, type BowlerLine, type InningsState, type MatchState } from '../../../engine/engine.ts';
+import { BOWLER_WICKETS, dismissal, fairBalls, matchState, oversText, playerName, replaceOver, retirements, setRetirement, type BatterLine, type BowlerLine, type InningsState, type MatchState } from '../../../engine/engine.ts';
 import { isPlaceholder, keyFor, momChoices, playerOfTheMatch, type PlayerOfMatch } from '../../../engine/stats.ts';
 import type { BallEvent, Match, Team } from '../../../engine/types.ts';
 import { useMatch, useMatches } from '../../../store/matches.tsx';
 import { useMatchFiles } from '../../../store/useMatchFiles.ts';
 import { useAccess, useClubSync } from '../../../store/sync.tsx';
-import { colors, radius, space, type, font, ink, pairTint } from '../../../theme.ts';
+import { colors, radius, space, type, font, ink, FIELD } from '../../../theme.ts';
 
 
 
@@ -91,11 +92,12 @@ function matchStory(match: Match, state: MatchState): { icon: IconName; text: st
 }
 const allOutLeft = (s: InningsState) => Math.max(0, s.battingTeam.players.length - 1 - s.wickets);
 
-function PlayerLink({ match, team, id, style, after }: { match: Match; team: Team; id: string; style: StyleProp<TextStyle>; after?: string }) {
+/** A player's name on the card: opens their page, or in edit mode (`onEdit`) the sheet to rename or replace them. */
+function PlayerLink({ match, team, id, style, after, onEdit }: { match: Match; team: Team; id: string; style: StyleProp<TextStyle>; after?: string; onEdit?: (id: string) => void }) {
   const base = playerName(match, id);
   const marks = `${match.captains?.[team.id] === id ? ' (c)' : ''}${match.keepers?.[team.id] === id ? ' †' : ''}${after ?? ''}`;
   const name = base;
-  if (isPlaceholder(name))
+  if (isPlaceholder(name) && !onEdit)
     return (
       <View style={styles.who}>
         <PlayerAvatar name="" size={24} />
@@ -108,15 +110,20 @@ function PlayerLink({ match, team, id, style, after }: { match: Match; team: Tea
     <Pressable
       hitSlop={6}
       style={{ flexShrink: 1, minWidth: 0 }}
-      onPress={() => router.push({ pathname: '/player/[key]', params: { key: keyFor(team, team.players.find((p) => p.id === id) ?? { name }) } })}
+      accessibilityRole="button"
+      accessibilityLabel={onEdit ? `Rename or replace ${name}` : name}
+      onPress={() =>
+        onEdit ? onEdit(id) : router.push({ pathname: '/player/[key]', params: { key: keyFor(team, team.players.find((p) => p.id === id) ?? { name }) } })
+      }
     >
       {({ pressed }) => (
         <View style={[styles.who, pressed && { opacity: 0.6 }]}>
-          <PlayerAvatar name={name} size={24} />
+          <PlayerAvatar name={isPlaceholder(name) ? '' : name} size={24} />
           <Text numberOfLines={1} style={[style, { flexShrink: 1 }]}>
             {name}
             {marks}
           </Text>
+          {onEdit && <Icon name="create-outline" size={13} color={colors.accentInk} style={{ marginLeft: 4 }} />}
         </View>
       )}
     </Pressable>
@@ -127,7 +134,7 @@ function PlayerLink({ match, team, id, style, after }: { match: Match; team: Tea
  * One innings in the scorer's book: its total, batting, fall of wickets and bowling. `part` draws just one of them, so
  * two columns can share the innings and `fill` stretches its card to the row. Runs and figures big, the rest small.
  */
-function InningsCard({ match, s, part, fill }: { match: Match; s: InningsState; part?: 'batting' | 'fow' | 'bowling'; fill?: boolean }) {
+function InningsCard({ match, s, part, fill, onPlayer }: { match: Match; s: InningsState; part?: 'batting' | 'fow' | 'bowling'; fill?: boolean; onPlayer?: (id: string) => void }) {
   const show = (p: 'batting' | 'fow' | 'bowling') => !part || part === p;
   const grow = fill ? { flex: 1 } : null;
   const extras = s.extras.wide + s.extras.noball + s.extras.bye + s.extras.legbye + s.extras.penalty;
@@ -162,6 +169,7 @@ function InningsCard({ match, s, part, fill }: { match: Match; s: InningsState; 
             <View style={styles.head}>
               <Text style={[styles.th, { flex: 1, textAlign: 'left' }]}>Batting</Text>
               <Text style={[styles.th, styles.colRuns]}>R</Text>
+              <Text style={styles.th}>B</Text>
               <Text style={styles.th}>4s</Text>
               <Text style={styles.th}>6s</Text>
               <Text style={[styles.th, styles.wide]}>SR</Text>
@@ -175,7 +183,7 @@ function InningsCard({ match, s, part, fill }: { match: Match; s: InningsState; 
                   <View style={styles.row} accessibilityLabel={`${playerName(match, b.id)}: ${b.runs}${notOut ? ' not out' : ''} off ${b.balls} balls, ${b.fours} fours, ${b.sixes} sixes. ${dismissal(match, b)}`}>
                     <View style={{ flex: 1, minWidth: 0, paddingRight: space.sm }}>
                       <View style={styles.nameRow}>
-                        <PlayerLink match={match} team={s.battingTeam} id={b.id} style={styles.name} after={notOut && !over && atCrease.includes(b.id) ? '*' : undefined} />
+                        <PlayerLink match={match} team={s.battingTeam} id={b.id} style={styles.name} after={notOut && !over && atCrease.includes(b.id) ? '*' : undefined} onEdit={onPlayer} />
                         {isTop && <Icon name="star" size={12} color={colors.gold} style={{ marginLeft: 5 }} accessibilityLabel="Top scorer" />}
                       </View>
                       <Text numberOfLines={1} style={[styles.how, styles.howIndent, notOut && { color: colors.muted }]}>
@@ -187,8 +195,8 @@ function InningsCard({ match, s, part, fill }: { match: Match; s: InningsState; 
                         {b.runs}
                         {notOut ? <Text style={styles.runsStar}>*</Text> : null}
                       </Text>
-                      <Text style={styles.balls}>{b.balls}</Text>
                     </View>
+                    <Text style={styles.td}>{b.balls}</Text>
                     <Text style={styles.td}>{b.fours}</Text>
                     <Text style={styles.td}>{b.sixes}</Text>
                     <Text style={[styles.td, styles.wide, styles.srText]}>{sr(b.runs, b.balls)}</Text>
@@ -248,7 +256,7 @@ function InningsCard({ match, s, part, fill }: { match: Match; s: InningsState; 
                   <View style={styles.row} accessibilityLabel={`${playerName(match, b.id)}: ${b.wickets} for ${b.runs} off ${oversText(b.balls)} overs, ${b.maidens} maidens`}>
                     <View style={{ flex: 1, minWidth: 0, paddingRight: space.sm }}>
                       <View style={styles.nameRow}>
-                        <PlayerLink match={match} team={s.bowlingTeam} id={b.id} style={styles.name} />
+                        <PlayerLink match={match} team={s.bowlingTeam} id={b.id} style={styles.name} onEdit={onPlayer} />
                         {isBest && <Icon name="star" size={12} color={colors.gold} style={{ marginLeft: 5 }} accessibilityLabel="Best bowler" />}
                       </View>
                       {(b.wides > 0 || b.noballs > 0) && (
@@ -507,7 +515,6 @@ function MenuRow({ icon, title, sub, onPress, danger, label }: { icon: IconName;
 function StarTile({ name, team, kind, big, small, foot, onPress, label }: { name: string; team: string; kind: 'bat' | 'bowl'; big: string; small: string; foot: string; onPress: () => void; label: string }) {
   return (
     <PressableScale scaleTo={0.97} wrapStyle={{ flex: 1, minWidth: 0 }} onPress={onPress} accessibilityLabel={label} style={styles.starTile}>
-      <TeamWash color={sideColors([team])[0]} strength={0.16} />
       <View style={styles.starTop}>
         <View>
           <PlayerAvatar name={name} size={42} />
@@ -761,61 +768,44 @@ function MomSheet({ match, visible, onClose, onPick }: { match: Match; visible: 
   );
 }
 
-/** One player's name, editable: saved when they finish typing, put back if left empty. */
-function NameField({ name, taken, onSave }: { name: string; taken: string[]; onSave: (name: string) => void }) {
-  const [draft, setDraft] = useState(name);
-  const save = () => {
-    if (!draft.trim()) setDraft(name);
-    else if (draft.trim() !== name) onSave(draft);
-  };
-  return (
-    <View style={{ gap: space.sm }}>
-    <TextInput
-      value={draft}
-      onChangeText={setDraft}
-      onBlur={save}
-      onSubmitEditing={save}
-      returnKeyType="done"
-      autoCapitalize="words"
-      maxLength={28}
-      style={styles.nameInput}
-      placeholderTextColor={colors.faint}
-      accessibilityLabel={`Rename ${name}`}
-    />
-    {draft.trim() !== name && (
-      <NameSuggestions
-        value={draft}
-        taken={taken}
-        onPick={(picked) => {
-          setDraft(picked);
-          onSave(picked);
-        }}
-      />
-    )}
-    </View>
-  );
-}
-
-/** Every player's name in this match, both sides, to fix a spelling or put in a full name. */
-function NamesEditor({ match, onRename }: { match: Match; onRename: (playerId: string, name: string) => void }) {
+/**
+ * Both sides' XIs, everyone in them, batted or not: tap one to rename them or put someone else in their place, or add
+ * someone left out of a side.
+ */
+function PlayersEditor({ match, onPick, onAdd }: { match: Match; onPick: (playerId: string) => void; onAdd: (teamId: string) => void }) {
   return (
     <>
-      <SectionLabel>Players’ names</SectionLabel>
+      <SectionLabel>Players</SectionLabel>
       <Card style={{ gap: space.md }}>
-        <Text style={styles.namesHint}>Tap a name to rename. Stats follow.</Text>
+        <Text style={styles.namesHint}>Tap a player to rename or replace them. Their balls and stats follow. Add anyone left out, then give them their overs.</Text>
         {match.teams.map((t) => (
-          <View key={t.id} style={{ gap: space.sm }}>
+          <View key={t.id} style={{ gap: space.xs }}>
             <Text style={styles.namesTeam}>{t.name}</Text>
             {t.players
               .filter((p) => !(p.common && t !== match.teams[0]))
               .map((p) => (
-                <NameField
+                <PressableScale
                   key={p.id}
-                  name={p.name}
-                  taken={match.teams.flatMap((x) => x.players.filter((o) => o.id !== p.id).map((o) => o.name))}
-                  onSave={(name) => onRename(p.id, name)}
-                />
+                  scaleTo={0.98}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Rename or replace ${p.name}`}
+                  onPress={() => onPick(p.id)}
+                  style={styles.playerRow}
+                >
+                  <PlayerAvatar name={isPlaceholder(p.name) ? '' : p.name} size={28} />
+                  <Text style={styles.playerRowName} numberOfLines={1}>
+                    {p.name}
+                    {p.common ? <Text style={styles.playerRowNote}>  both sides</Text> : null}
+                  </Text>
+                  <Icon name="chevron-forward" size={16} color={colors.faint} />
+                </PressableScale>
               ))}
+            <PressableScale scaleTo={0.98} accessibilityRole="button" accessibilityLabel={`Add a player to ${t.name}`} onPress={() => onAdd(t.id)} style={styles.playerRow}>
+              <View style={styles.addIcon}>
+                <Icon name="person-add-outline" size={15} color={colors.accentInk} />
+              </View>
+              <Text style={[styles.playerRowName, { color: colors.accentInk }]}>Add a player</Text>
+            </PressableScale>
           </View>
         ))}
       </Card>
@@ -824,7 +814,8 @@ function NamesEditor({ match, onRename }: { match: Match; onRename: (playerId: s
 }
 
 export default function Scorecard() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `edit=1` opens straight into editing (from the finished match's options), on the first innings.
+  const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>();
   const { match, saveMatch, ready } = useMatch(id);
   // Only the admin changes a scorecard, picks the Man of the Match or deletes a match.
   const access = useAccess();
@@ -833,13 +824,18 @@ export default function Scorecard() {
   // Signed in to the club, a delete goes to everyone's phone.
   const { user } = useClubSync();
   const [deleting, setDeleting] = useState(false);
-  const [editMode, setEditMode] = useState(false);
+  const [editMode, setEditMode] = useState(edit === '1');
   const [editingOver, setEditingOver] = useState<number | null>(null);
+  // The player being renamed or replaced (an id), from the card or the players list in edit mode.
+  const [editingPlayer, setEditingPlayer] = useState<string | null>(null);
+  // The side someone is being added to (a team id).
+  const [addingTo, setAddingTo] = useState<string | null>(null);
   const [pickingMom, setPickingMom] = useState(false);
   const [callingResult, setCallingResult] = useState(false);
   const [menu, setMenu] = useState(false);
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<string | null>(null);
+  const edge = useFloodEdge(insets.top + 880);
+  const [tab, setTab] = useState<string | null>(edit === '1' ? '0' : null);
   const [talk, setTalk] = useState<string | null>(null);
   const toast = useToast();
   const { exportAs } = useMatchFiles(toast.show);
@@ -849,7 +845,6 @@ export default function Scorecard() {
   const [sharing, setSharing] = useState(false);
   // The phone's page scrolls under a glass bar; once the tabs reach it, a copy of them settles under the bar.
   const scrollY = useRef(new Animated.Value(0)).current;
-  const [heroH, setHeroH] = useState(640);
   const [tabY, setTabY] = useState(0);
   const [scrolled, setScrolled] = useState(false);
   const [stuck, setStuck] = useState(false);
@@ -859,18 +854,16 @@ export default function Scorecard() {
   const [wideTabY, setWideTabY] = useState(0);
 
   if (!match)
-    return (
-      <Screen>
-        {ready && (
-          <View style={styles.missing}>
-            <Icon name="alert-circle-outline" size={36} color={colors.faint} style={{ alignSelf: 'center' }} />
-            <Text style={styles.missingTitle}>Match not found</Text>
-            <Text style={styles.missingSub}>It may have been deleted.</Text>
-            <Button label="Back" icon="chevron-back" variant="ghost" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-            <Button label="Home" icon="home" onPress={() => router.replace('/')} />
-          </View>
-        )}
-      </Screen>
+    return ready ? (
+      <StumpsScreen
+        kicker="Match not found"
+        title="That match isn’t on the scorecard"
+        body="It may have been deleted. Your other matches are all still here."
+        action="Go home"
+        onAction={() => router.replace('/')}
+      />
+    ) : (
+      <Screen>{null}</Screen>
     );
   const state = matchState(match);
   const mom = state.result ? playerOfTheMatch(match) : null;
@@ -903,17 +896,7 @@ export default function Scorecard() {
       </PressableScale>
     </>
   );
-  const names = (
-    <NamesEditor
-      match={match}
-      onRename={(playerId, name) => {
-        const renamed = renamePlayer(match, playerId, name);
-        if (!renamed || renamed === match) return;
-        saveMatch(renamed);
-        toast.show(`${playerName(match, playerId)} is now ${playerName(renamed, playerId)}`, 'success');
-      }}
-    />
-  );
+  const names = <PlayersEditor match={match} onPick={setEditingPlayer} onAdd={setAddingTo} />;
 
   const tabs = [
     { value: 'summary', label: 'Summary' },
@@ -972,14 +955,15 @@ export default function Scorecard() {
           <Icon name="create-outline" size={16} color={colors.accentInk} />
           <Text style={styles.editHintText}>
             Editing. Tap any over below to change its balls, add or take some away, or say who bowled them (a new bowler
-            mid-over takes over from the ball they started). Every over keeps its 6 fair balls.{' '}
-            {wide ? 'Retirements are under the overs, players’ names under the card.' : 'Retirements and players’ names are at the bottom.'}
+            mid-over takes over from the ball they started). Every over keeps its 6 fair balls. Tap a player to rename or
+            replace them, or add someone left out and give them their overs.{' '}
+            {wide ? 'Retirements are under the overs, the full XIs under the card.' : 'Retirements and the full XIs are at the bottom.'}
           </Text>
         </View>
         {/* A tablet or laptop: the card and the players' names on the left, the overs and retirements beside them. */}
         <Columns weights={[1, 1]} gap={space.lg}>
           <View>
-            <InningsCard match={match} s={s} />
+            <InningsCard match={match} s={s} onPlayer={setEditingPlayer} />
             {wide && names}
           </View>
           <View>
@@ -1039,11 +1023,23 @@ export default function Scorecard() {
                 }}
               />
             )}
+            {state.result && canChangeResult(match, access) && (
+              <MenuRow
+                icon="flag-outline"
+                label="Change the result"
+                title="Change the result"
+                sub="Call it on the score, a draw or a forfeit."
+                onPress={() => {
+                  setMenu(false);
+                  setCallingResult(true);
+                }}
+              />
+            )}
             <MenuRow
               icon="download-outline"
               label="Export match"
               title="Export match"
-              sub="Save or share it as a file."
+              sub="A PDF scorecard, or a match file."
               onPress={() => {
                 setMenu(false);
                 setExporting([match]);
@@ -1093,6 +1089,32 @@ export default function Scorecard() {
             else toast.show(`Over ${editingOver + 1} saved`, 'success');
           }}
         />
+        {admin && editingPlayer && (
+          <PlayerEditSheet
+            key={editingPlayer}
+            match={match}
+            playerId={editingPlayer}
+            onClose={() => setEditingPlayer(null)}
+            onSave={(next, message) => {
+              saveMatch(next);
+              setEditingPlayer(null);
+              toast.show(message, 'success');
+            }}
+          />
+        )}
+        {admin && addingTo && (
+          <AddPlayerSheet
+            key={addingTo}
+            match={match}
+            teamId={addingTo}
+            onClose={() => setAddingTo(null)}
+            onSave={(next, message) => {
+              saveMatch(next);
+              setAddingTo(null);
+              toast.show(message, 'success');
+            }}
+          />
+        )}
         <ResultSheet
           match={match}
           visible={callingResult}
@@ -1137,11 +1159,8 @@ export default function Scorecard() {
     </>
   );
 
-  // The page wears the two sides' colours, the winner's first.
-  const winnerName = state.winner ? match.teams.find((t) => t.id === state.winner)?.name : undefined;
-  const firstSide = winnerName ?? match.teams[0].name;
-  const otherSide = match.teams.find((t) => t.name !== firstSide)?.name ?? match.teams[1].name;
-  const tint = pairTint(firstSide, otherSide);
+  // The page wears the app's own colours; team colours are for team and player pages.
+  const tint = FIELD;
   const heroProps = {
     match,
     state,
@@ -1228,11 +1247,12 @@ export default function Scorecard() {
           },
         })}
       >
-        <Flood motif="kolam" tint={tint} height={heroH + 240} />
-        <View style={{ paddingHorizontal: space.lg, paddingTop: insets.top + space.sm }} onLayout={(e) => setHeroH(e.nativeEvent.layout.height)}>
+        <Flood motif="scorebook" tint={tint} height={edge.height} fade={edge.fade} />
+        {/* The hero, measured, so the flood fades out just under it and the tabs start on the page. */}
+        <FloodZone tint={tint} style={{ paddingHorizontal: space.lg, paddingTop: insets.top + space.sm }} onLayout={edge.onLayout}>
           <ResultHero {...heroProps} top={top} />
-        </View>
-        <View style={styles.tabWrap} onLayout={(e) => setTabY(e.nativeEvent.layout.y)}>
+        </FloodZone>
+        <View style={[styles.tabWrap, { marginTop: AFTER_FLOOD }]} onLayout={(e) => setTabY(e.nativeEvent.layout.y)}>
           <TabBar tabs={tabs} value={shown} onChange={pickTab} />
         </View>
         <View style={{ paddingHorizontal: space.lg }}>{pageBody}</View>
@@ -1276,7 +1296,7 @@ const styles = StyleSheet.create({
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: -space.sm },
   resultRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   resultWho: { flex: 1, color: '#FFFFFF', fontSize: 38, lineHeight: 42, letterSpacing: -0.9, ...font.heavy },
-  resultHow: { color: 'rgba(255,255,255,0.62)' },
+  resultHow: { color: 'rgba(255,255,255,0.8)', fontSize: 26, lineHeight: 31, letterSpacing: -0.5, ...font.bold },
   floodPill: { paddingHorizontal: space.md, height: 32, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.22)' },
   floodPillText: { color: '#FFFFFF', fontSize: 13, ...font.semibold },
   faceOff: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
@@ -1372,7 +1392,6 @@ const styles = StyleSheet.create({
   how: { color: colors.faint, fontSize: 12, lineHeight: 16, ...font.regular, marginTop: 2, flexShrink: 1 },
   runs: { color: colors.text, fontSize: 21, lineHeight: 24, letterSpacing: -0.5, ...font.heavy, ...type.num },
   runsStar: { color: colors.faint, fontSize: 15, ...font.bold },
-  balls: { color: colors.faint, fontSize: 11, lineHeight: 13, ...font.medium, ...type.num },
   fig: { color: colors.faint, fontSize: 21, lineHeight: 24, letterSpacing: -0.5, ...font.heavy, ...type.num },
   figRuns: { color: colors.muted, fontSize: 15, letterSpacing: 0, ...font.semibold },
   td: { width: 26, textAlign: 'right', color: colors.muted, fontSize: 14, ...font.medium, ...type.num },
@@ -1389,15 +1408,10 @@ const styles = StyleSheet.create({
   editHintText: { flex: 1, color: colors.text, fontSize: 13, lineHeight: 19, ...font.medium },
   namesHint: { color: colors.muted, fontSize: 13, lineHeight: 19, ...font.regular },
   namesTeam: { fontSize: 15, ...font.semibold, color: colors.muted },
-  nameInput: {
-    color: colors.text,
-    fontSize: 15,
-    ...font.semibold,
-    backgroundColor: colors.inset,
-    borderRadius: radius.md,
-    paddingHorizontal: space.md,
-    height: 44,
-  },
+  playerRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, paddingVertical: 4 },
+  playerRowName: { flex: 1, minWidth: 0, fontSize: 15, ...font.semibold, color: colors.text },
+  addIcon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentDim },
+  playerRowNote: { fontSize: 12, ...font.medium, color: colors.faint },
   editOver: { paddingHorizontal: space.lg, paddingVertical: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, gap: space.sm },
   editOverHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   editOverTitle: { flex: 1, fontSize: 13, ...font.semibold, color: colors.muted },
@@ -1405,9 +1419,6 @@ const styles = StyleSheet.create({
   offNote: { color: colors.danger, fontSize: 12, ...font.semibold },
   deleteText: { color: colors.muted, fontSize: 15, lineHeight: 21, ...font.regular },
   empty: { color: colors.muted, textAlign: 'center', marginTop: space.xxl },
-  missing: { flex: 1, justifyContent: 'center', alignItems: 'stretch', gap: space.md, padding: space.xl },
-  missingTitle: { color: colors.text, fontSize: 22, ...font.bold, textAlign: 'center' },
-  missingSub: { color: colors.muted, fontSize: 15, ...font.regular, textAlign: 'center', marginBottom: space.md },
   momPick: {
     flexDirection: 'row',
     alignItems: 'center',

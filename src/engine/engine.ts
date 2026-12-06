@@ -1,5 +1,5 @@
 import { dlsTarget } from './dls.ts';
-import type { BallEvent, Extra, Innings, InningsEvent, Match, Rules, Team, WicketKind } from './types.ts';
+import type { BallEvent, Extra, Innings, InningsEvent, Match, Player, Rules, Team, WicketKind } from './types.ts';
 
 // Everything on screen is derived from the innings' event list, so undo is just "drop the last event".
 
@@ -545,6 +545,84 @@ export function renamePlayer(match: Match, playerId: string, name: string): Matc
     ...match,
     teams: match.teams.map((t) => ({ ...t, players: t.players.map((p) => (same(p) ? { ...p, name: clean } : p)) })) as [Team, Team],
   };
+}
+
+/** Two names for the same person: any case, any spacing. */
+const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Who else in this match (either side) already goes by `name`, and on which side; never the player themselves, nor
+ * the common player's other half. `same` decides when two names are one person (the app also counts a renamed
+ * player's old name).
+ */
+export function nameTakenBy(
+  match: Match,
+  playerId: string,
+  name: string,
+  same: (a: string, b: string) => boolean = sameName,
+): { player: Player; team: Team } | null {
+  const player = match.teams.flatMap((t) => t.players).find((p) => p.id === playerId);
+  for (const team of match.teams)
+    for (const p of team.players) {
+      if (p.id === playerId || (player?.common && p.common && p.name === player.name)) continue;
+      if (same(p.name, name)) return { player: p, team };
+    }
+  return null;
+}
+
+/**
+ * Add someone left out of a side's XI, after the match or while fixing its scorecard: they can then be picked for
+ * overs, catches and the batting. Not anyone already in either side. A side that was all out stays all out: one more
+ * player would reopen its innings and change the result, so that's refused with why. Null if the name is empty or
+ * the side isn't here.
+ */
+export function addNamedPlayer(
+  match: Match,
+  teamId: string,
+  name: string,
+  id: string,
+  same: (a: string, b: string) => boolean = sameName,
+): Match | string | null {
+  const clean = name.trim().replace(/\s+/g, ' ');
+  const team = match.teams.find((t) => t.id === teamId);
+  if (!clean || !team) return null;
+  const taken = nameTakenBy(match, id, clean, same);
+  if (taken) return `${taken.player.name} is already playing for ${taken.team.name}`;
+  const next = addPlayer(match, teamId, { id, name: clean });
+  const before = matchState(match);
+  const after = matchState(next);
+  const reopened = before.innings.some((inn, i) => inn.status !== after.innings[i].status) || before.result !== after.result;
+  if (reopened) return `${team.name} were all out, so another player would reopen their innings`;
+  return next;
+}
+
+/**
+ * Change who a player is in this match: fix the name (`rename`), or put someone else in their place (`replace`), who
+ * takes over their slot and every ball, wicket and over that was theirs. Their id stays, so the scorecard, the stats,
+ * the photo and the records follow the new name. A replacement drops the role, which belonged to the one replaced.
+ * A message if someone else in the match already goes by that name (two people would become one); null if the name
+ * is empty or the player isn't here.
+ */
+export function changePlayer(
+  match: Match,
+  playerId: string,
+  name: string,
+  { replace = false, same = sameName }: { replace?: boolean; same?: (a: string, b: string) => boolean } = {},
+): Match | string | null {
+  const clean = name.trim().replace(/\s+/g, ' ');
+  const player = match.teams.flatMap((t) => t.players).find((p) => p.id === playerId);
+  if (!clean || !player) return null;
+  const taken = nameTakenBy(match, playerId, clean, same);
+  if (taken) return `${taken.player.name} is already playing for ${taken.team.name}`;
+  if (clean === player.name && !(replace && player.role)) return match;
+  const isThem = (p: Player) => p.id === playerId || (player.common && p.common && p.name === player.name);
+  const next = (p: Player): Player => {
+    if (!isThem(p)) return p;
+    if (!replace) return { ...p, name: clean };
+    const { role: _role, ...rest } = p;
+    return { ...rest, name: clean };
+  };
+  return { ...match, teams: match.teams.map((t) => ({ ...t, players: t.players.map(next) })) as [Team, Team] };
 }
 
 export function teamById(match: Match, id: string): Team {

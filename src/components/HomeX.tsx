@@ -6,7 +6,7 @@ import type { Match } from '../engine/types.ts';
 import { colors, font, hero, ownTeamTheme, radius, space, type } from '../theme.ts';
 import { PlayerAvatar } from './Avatar.tsx';
 import { Pulse, PopIn } from './motion.tsx';
-import { TeamCrest, TeamWash } from './TeamCrest.tsx';
+import { TeamCrest } from './TeamCrest.tsx';
 import { IconButton, PressableScale } from './ui.tsx';
 
 // Pieces shared by the Home and Series screens: the match ticket, the series track and the trophy race.
@@ -85,7 +85,6 @@ export function MatchTicket({
         wrapStyle={fill ? { flex: 1 } : undefined}
         style={[styles.ticket, fill && { flex: 1 }]}
       >
-        {winnerName && <TeamWash color={sideInk(winnerName, 0)} strength={0.16} />}
         <View style={styles.top}>
           <Text style={styles.facts} numberOfLines={1}>
             {facts}
@@ -234,7 +233,107 @@ export function TrophyRace({ series, onHero }: { series: SeriesState; onHero?: b
   );
 }
 
+/**
+ * The series page's race, drawn as one: the two sides at either end, their wins filling in towards the trophy in the
+ * middle (first to it takes the series), then the matches as a timeline, each one played wearing the winner's crest.
+ */
+export function SeriesRace({ series }: { series: SeriesState }) {
+  const need = series.ended ? Math.max(1, ...series.wins) : Math.max(Math.floor(series.of / 2) + 1, ...series.wins);
+  const numbers = series.ended ? series.matches.map((x) => x.series!.number) : Array.from({ length: series.slots }, (_, i) => i + 1);
+  const ink = (i: 0 | 1) => sideInk(series.teams[i], i);
+  const lead = series.wins[0] === series.wins[1] ? null : series.wins[0] > series.wins[1] ? 0 : 1;
+  // The leader on the left, as on the hero above.
+  const [L, R]: [0 | 1, 0 | 1] = lead === 1 ? [1, 0] : [0, 1];
+  const half = (i: 0 | 1, right: boolean) => (
+    <View style={[styles.rcHalf, right && { flexDirection: 'row-reverse' }]}>
+      {Array.from({ length: need }, (_, k) => (
+        <PopIn key={k} style={{ flex: 1 }}>
+          <View style={[styles.rcCell, k < series.wins[i] ? { backgroundColor: ink(i) } : null]} />
+        </PopIn>
+      ))}
+    </View>
+  );
+  const side = (i: 0 | 1, right: boolean) => (
+    <View style={[styles.rcSide, right && { alignItems: 'flex-end' }]} accessibilityLabel={`${series.teams[i]}: ${series.wins[i]} of ${need} wins`}>
+      <View style={[styles.rcTop, right && { flexDirection: 'row-reverse' }]}>
+        <TeamCrest name={series.teams[i]} size={40} />
+        <Text style={[styles.rcWins, { color: lead === null || lead === i ? ink(i) : colors.faint }]}>{series.wins[i]}</Text>
+      </View>
+      <Text numberOfLines={1} style={[styles.rcName, right && { textAlign: 'right' }]}>
+        {series.teams[i]}
+      </Text>
+    </View>
+  );
+  return (
+    <View style={{ gap: space.lg }}>
+      <View style={styles.rcHead}>
+        {side(L, false)}
+        <View style={styles.rcMid}>
+          <View style={styles.rcCup}>
+            <Icon name="trophy" size={20} color={colors.gold} />
+          </View>
+          <Text style={styles.rcFirst}>{series.ended ? 'Final' : `First to ${need}`}</Text>
+        </View>
+        {side(R, true)}
+      </View>
+      <View style={styles.rcTrack}>
+        {half(L, false)}
+        <View style={styles.rcGoal} />
+        {half(R, true)}
+      </View>
+      <View style={styles.rcRule} />
+      {/* The matches as a timeline: a line through them, each played one in the winner's ring with their crest. */}
+      <View style={styles.rcLine}>
+        <View style={styles.rcThread} />
+        {numbers.map((no) => {
+          const m = series.matches.find((x) => x.series!.number === no);
+          const st = m ? matchState(m) : null;
+          const winner = st?.result ? m!.teams.find((t) => t.id === st.winner)?.name ?? 'tie' : null;
+          const idx = winner && winner !== 'tie' ? (winner.trim().toLowerCase() === series.teams[0].trim().toLowerCase() ? 0 : 1) : 0;
+          const live = Boolean(m) && winner === null;
+          return (
+            <View key={no} style={styles.rcStop} accessibilityLabel={`Match ${no}: ${winner === null ? (live ? 'being played' : 'to play') : winner === 'tie' ? 'tied' : `${winner} won`}`}>
+              <PopIn>
+                {winner && winner !== 'tie' ? (
+                  <View style={[styles.rcDisc, { borderColor: ink(idx as 0 | 1), backgroundColor: colors.surface }]}>
+                    <TeamCrest name={winner} size={24} />
+                  </View>
+                ) : (
+                  <View style={[styles.rcDisc, winner === 'tie' ? { backgroundColor: colors.inset, borderColor: colors.inset } : live ? { borderColor: colors.danger } : styles.rcDiscTodo]}>
+                    <Text style={[styles.rcDiscNo, live && { color: colors.danger }]}>{winner === 'tie' ? '=' : no}</Text>
+                  </View>
+                )}
+              </PopIn>
+              <Text style={styles.rcStopNo}>{live ? 'Live' : `M${no}`}</Text>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  rcHead: { flexDirection: 'row', alignItems: 'flex-start' },
+  rcSide: { flex: 1, minWidth: 0, gap: 6 },
+  rcTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rcWins: { fontSize: 44, lineHeight: 48, letterSpacing: -1.6, ...font.heavy, ...type.num },
+  rcName: { color: colors.text, fontSize: 15, ...font.semibold },
+  rcMid: { alignItems: 'center', gap: 6, paddingHorizontal: space.sm, paddingTop: 2 },
+  rcCup: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldDim },
+  rcFirst: { color: colors.muted, fontSize: 12, ...font.semibold },
+  rcTrack: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rcHalf: { flex: 1, flexDirection: 'row', gap: 4 },
+  rcCell: { height: 10, borderRadius: 5, backgroundColor: 'rgba(120,120,128,0.16)' },
+  rcGoal: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.gold },
+  rcRule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  rcLine: { flexDirection: 'row', justifyContent: 'space-between' },
+  rcThread: { position: 'absolute', left: 20, right: 20, top: 19, height: 2, borderRadius: 1, backgroundColor: 'rgba(120,120,128,0.18)' },
+  rcStop: { alignItems: 'center', gap: 6, width: 40 },
+  rcDisc: { width: 40, height: 40, borderRadius: 20, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  rcDiscTodo: { borderColor: 'rgba(120,120,128,0.3)', borderStyle: 'dashed' },
+  rcDiscNo: { color: colors.faint, fontSize: 15, ...font.bold, ...type.num },
+  rcStopNo: { color: colors.faint, fontSize: 11, ...font.semibold },
   wrap: { justifyContent: 'center' },
   ticket: {
     backgroundColor: colors.surface,

@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stars } from '../../components/Stars.tsx';
 import { Columns, Page, useLayout } from '../../components/layout.tsx';
 import { Button, Card, FadeIn, IconButton, PopText, PressableScale, Screen, SectionLabel, tap, useToast, WideHead } from '../../components/ui.tsx';
-import { TeamCrest, TeamWash } from '../../components/TeamCrest.tsx';
+import { TeamCrest } from '../../components/TeamCrest.tsx';
 import { auctionState, money, nextBid, passPlayer, rosterPlayer, sell, undoAuction, type Auction, type AuctionState } from '../../engine/auction.ts';
 import { CATEGORY_LABEL, categoryOf, overall, ROLE_LABEL } from '../../engine/squad.ts';
 import { careerStats, playerKey } from '../../engine/stats.ts';
@@ -45,7 +45,6 @@ function SidePanel({ s, i, leading, total, size }: { s: AuctionState['sides'][nu
   return (
     <View style={[styles.side, leading && { borderColor: tint }]} accessibilityLabel={`${s.name}: ${money(s.left)} left, ${s.players.length} of ${size} players`}>
       <LinearGradient pointerEvents="none" colors={gradients.hero} style={StyleSheet.absoluteFill} />
-      <TeamWash color={tint} strength={leading ? 0.34 : 0.16} />
       <View style={styles.sideTitle}>
         <TeamCrest name={s.name} size={30} />
         <Text style={styles.sideName} numberOfLines={1}>
@@ -74,7 +73,6 @@ function Results({ a, s }: { a: Auction; s: AuctionState }) {
         <FadeIn key={i} delay={i * 80} style={wide && { flex: 1 }}>
           <Card style={[{ padding: 0, overflow: 'hidden' }, wide && { flex: 1 }]}>
             <View style={styles.resultHead}>
-              <TeamWash color={tintOf(side.name, i)} strength={0.2} />
               <View style={{ marginRight: space.md }}>
                 <TeamCrest name={side.name} size={40} />
               </View>
@@ -323,7 +321,6 @@ export default function AuctionScreen() {
               </PopIn>
               <View style={{ flex: 1 }}>
                 <Text style={styles.doneKicker}>The hammer’s down</Text>
-                <Text style={styles.doneText}>Auction done. Here are the teams.</Text>
               </View>
             </View>
             <Results a={a} s={s} />

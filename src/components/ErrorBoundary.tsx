@@ -23,7 +23,7 @@ export function StumpsScreen({ kicker, title, body, action, onAction }: { kicker
       <LinearGradient pointerEvents="none" colors={gradients.glow} style={StyleSheet.absoluteFill} />
       <View style={styles.panel}>
         <LinearGradient colors={gradients.hero} style={StyleSheet.absoluteFill} />
-        <Motif kind="kolam" color={colors.text} opacity={0.05} />
+        <Motif kind="field" color={colors.text} opacity={0.05} />
         <Rise>
           <Stumps size={96} hit={hit} color={colors.text} bail={colors.gold} />
         </Rise>

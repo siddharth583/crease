@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Motif } from '../../components/Motif.tsx';
-import { Flood, Glass, ScrollEdgeBar, GlassButton } from '../../components/Glass.tsx';
+import { AFTER_FLOOD, Flood, Glass, ScrollEdgeBar, GlassButton, useFloodEdge, FloodZone } from '../../components/Glass.tsx';
 import { Columns, Page, useLayout, widePad } from '../../components/layout.tsx';
 import { LinearGradient } from 'expo-linear-gradient';
 import { GrowBar, Pulse, Rise, Ticker } from '../../components/motion.tsx';
@@ -19,10 +19,10 @@ import { useMatchFiles } from '../../store/useMatchFiles.ts';
 import { useAccess, useClubSync } from '../../store/sync.tsx';
 import { PlayerAvatar } from '../../components/Avatar.tsx';
 import { usePrefs } from '../../store/prefs.ts';
-import { colors, font, ownTeamTheme, radius, space, type, FIELD, pairTint } from '../../theme.ts';
+import { colors, font, isDay, ownTeamTheme, radius, space, type, FIELD } from '../../theme.ts';
 import { AppMark } from '../../components/AppMark.tsx';
-import { TeamCrest, TeamWash } from '../../components/TeamCrest.tsx';
-import { MatchTicket, SeriesTrack, sideInk, sideText } from '../../components/HomeX.tsx';
+import { TeamCrest } from '../../components/TeamCrest.tsx';
+import { MatchTicket, SeriesTrack, sideText } from '../../components/HomeX.tsx';
 
 const openMatch = (m: Match, live: boolean) =>
   router.push(live ? { pathname: '/match/[id]', params: { id: m.id } } : { pathname: '/match/[id]/scorecard', params: { id: m.id } });
@@ -70,7 +70,7 @@ function LiveHero({ match, bare }: { match: Match; bare?: boolean }) {
   const line = state.result ? `${state.result} · to confirm` : !batted ? 'Ready to start' : null;
   return (
     <PressableScale scaleTo={0.985} onPress={() => openMatch(match, true)} accessibilityLabel={`Live: ${s.battingTeam.name} ${s.runs} for ${s.wickets}. ${access.score ? 'Open scoring' : 'Watch'}`}>
-      <HeroShell bare={bare} tint={pairTint(s.battingTeam.name, s.bowlingTeam.name)}>
+      <HeroShell bare={bare} tint={FIELD}>
         <View style={styles.pills}>
           <View style={styles.livePill}>
             <Pulse color="#FFFFFF" size={6} />
@@ -149,17 +149,18 @@ function PosterHero() {
  */
 function FixtureHero({ last, series }: { last: Match; series?: SeriesState }) {
   const [a, b] = last.teams;
-  const next = series && !series.over && series.next ? `${series.name} · match ${series.next}` : null;
+  // In a series still being played, the pill plays its next match (and counts it); otherwise a rematch.
+  const nextNo = series && !series.over && series.next ? series.next : null;
+  const go = nextNo ? `Play match ${nextNo}` : 'Rematch';
   return (
     <PressableScale
       scaleTo={0.985}
-      accessibilityLabel={`Rematch: ${a.name} vs ${b.name}, same sides and rules`}
-      onPress={() => router.push({ pathname: '/new', params: { rematch: last.id } })}
+      accessibilityLabel={nextNo ? `Play match ${nextNo} of ${series!.name}: ${a.name} vs ${b.name}` : `Rematch: ${a.name} vs ${b.name}, same sides and rules`}
+      onPress={() => router.push({ pathname: '/new', params: nextNo ? { rematch: last.id, series: 'next' } : { rematch: last.id } })}
     >
       <View style={styles.heroBare}>
         <View style={styles.pills}>
-          <MetaPill onTint icon="flash" label="Next match" />
-          {next && <MetaPill onTint icon="trophy" label={next} />}
+          {nextNo && <MetaPill onTint icon="trophy" label={series!.name} />}
           <MetaPill onTint icon="time-outline" label={`${last.rules.overs} overs`} />
         </View>
         <View style={styles.faceOff}>
@@ -182,9 +183,9 @@ function FixtureHero({ last, series }: { last: Match; series?: SeriesState }) {
           </View>
         </View>
         <View style={styles.heroGo}>
-          <Icon name="refresh" size={17} color="#000000" />
+          <Icon name={nextNo ? 'play' : 'refresh'} size={17} color="#000000" />
           <Text style={styles.heroGoText} numberOfLines={1}>
-            Rematch
+            {go}
           </Text>
         </View>
       </View>
@@ -304,7 +305,7 @@ function Season({ matches }: { matches: Match[] }) {
       </View>
       {/* The awards across the full width, then the season's two leaders side by side, bat and ball. */}
       <PressableScale scaleTo={0.98} onPress={() => router.push('/awards')} style={[styles.tile, styles.tileWide, styles.tileGold]} accessibilityLabel="Season awards">
-        <Motif kind="ajrakh" color={colors.gold} opacity={0.12} />
+        <Motif kind="rays" color={colors.gold} opacity={0.12} />
         <View style={styles.rowIcon}>
           <Icon name="ribbon" size={18} color={colors.gold} />
         </View>
@@ -379,7 +380,6 @@ function SeriesCard({ s }: { s: SeriesState }) {
       accessibilityLabel={`Series ${s.name}: ${s.status}${s.best ? `. Player of the series ${s.best.name}` : ''}`}
       style={styles.series}
     >
-      {lead !== null && <TeamWash color={sideInk(s.teams[lead], lead)} strength={0.2} />}
       <View style={styles.seriesHead}>
         <Icon name="trophy" size={15} color={colors.gold} />
         <Text style={styles.seriesName} numberOfLines={1}>
@@ -430,7 +430,6 @@ function PastSeriesCard({ s }: { s: SeriesState }) {
       accessibilityLabel={`Series ${s.name}: ${s.status}`}
       style={styles.past}
     >
-      {winner && winIdx !== null && <TeamWash color={sideInk(winner, winIdx)} strength={0.22} />}
       <View style={styles.pastTop}>
         <View>
           {winner ? <TeamCrest name={winner} size={40} /> : <Icon name="trophy-outline" size={26} color={colors.gold} />}
@@ -657,6 +656,10 @@ export default function Home() {
   const twoUp = layout.width >= 1000;
   const lead = !twoUp || !ready || signedOut ? null : live.length ? 'On now' : matches.length > 0 && access.score ? 'Next match' : null;
   const seriesFirst = twoUp && !lead && !backupDue && stale.length === 0;
+  // On a phone, the page under the flood starts a set gap below it, so whatever comes first there drops its own space.
+  const moreLive = !signedOut && live.length > 1;
+  const staleShown = !signedOut && stale.length > 0;
+  const pageFirst = !layout.wide && !moreLive && !staleShown && !backupDue;
 
   const backUp = async () => {
     if (await exportEverything()) setPrefs({ lastBackup: Date.now() });
@@ -700,14 +703,10 @@ export default function Home() {
               ? `Last time: ${lastResult}`
               : `${done.length} played this season`;
   const insets = useSafeAreaInsets();
+  const edge = useFloodEdge(insets.top + 640);
   const scrollY = useRef(new Animated.Value(0)).current;
-  // The page wears the match's colours: the live one, else the last played, else the pitch.
-  const floodMatch = !signedOut ? (live[0] ?? matches[0]) : undefined;
-  const floodTint: [string, string] = floodMatch
-    ? live[0]
-      ? pairTint(matchState(live[0]).innings[matchState(live[0]).current].battingTeam.name, matchState(live[0]).innings[matchState(live[0]).current].bowlingTeam.name)
-      : pairTint(floodMatch.teams[0].name, floodMatch.teams[1].name)
-    : FIELD;
+  // Home wears the app's own colours; team colours are for team and player pages.
+  const floodTint = FIELD;
   const lastSeries = matches[0]?.series ? series.find((x) => x.id === matches[0].series!.id) : undefined;
   const pieces = {
     // The brand and Settings on a small bar; the page's title is the greeting, with how things stand under it.
@@ -742,8 +741,7 @@ export default function Home() {
     ),
     // The first hero: straight on the flood on a phone; its own panel in the match's colours on a wide screen.
     hero: (
-      <>
-        <FadeIn>
+      <FadeIn>
           <HeroFrame panel={layout.wide} tint={floodTint}>
           {signedOut ? (
             <SignInHero />
@@ -755,7 +753,11 @@ export default function Home() {
             <FixtureHero last={matches[0]} series={lastSeries} />
           ) : null}
           </HeroFrame>
-        </FadeIn>
+      </FadeIn>
+    ),
+    // Any other live match in its own panel, then the ones left unfinished: on the page, under the flood.
+    moreHeroes: (
+      <>
         {!signedOut &&
           live.slice(1).map((m, i) => (
             <FadeIn key={m.id} delay={80 + i * 40}>
@@ -763,7 +765,7 @@ export default function Home() {
             </FadeIn>
           ))}
         {!signedOut && stale.length > 0 && (
-          <FadeIn delay={60} style={{ gap: space.sm, marginTop: space.sm }}>
+          <FadeIn delay={60} style={{ gap: space.sm, marginTop: layout.wide || moreLive ? space.sm : 0 }}>
             {stale.map((m) => (
               <UnfinishedRow key={m.id} match={m} />
             ))}
@@ -791,7 +793,7 @@ export default function Home() {
       <>
         {series.length > 0 && (
           <FadeIn delay={130}>
-            <SectionLabel flush={seriesFirst}>Series</SectionLabel>
+            <SectionLabel flush={seriesFirst || pageFirst}>Series</SectionLabel>
             {/* What's being played gets the full card; finished series slide past underneath, a small card each. */}
             <View style={{ gap: space.sm }}>
               {series
@@ -829,7 +831,7 @@ export default function Home() {
       <>
         {ready && matches.length > 0 && (
           <FadeIn delay={160}>
-            <SectionLabel flush={twoUp} sub="at a glance">
+            <SectionLabel flush={twoUp || (pageFirst && series.length === 0)} sub="at a glance">
               Season
             </SectionLabel>
             <Season matches={done} />
@@ -871,6 +873,7 @@ export default function Home() {
                 {lead && <SectionLabel flush>{lead}</SectionLabel>}
                 <View style={{ gap: space.sm }}>
                   {pieces.hero}
+                  {pieces.moreHeroes}
                   {pieces.backup}
                   {pieces.series}
                 </View>
@@ -894,15 +897,21 @@ export default function Home() {
         scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: Platform.OS !== 'web' })}
       >
-        <Flood tint={floodTint} height={insets.top + (live[0] ? 880 : 760)} />
-        {pieces.header}
-        {pieces.asked}
-        {pieces.hero}
-        {pieces.backup && <View style={{ marginTop: backupDue ? space.md : 0 }}>{pieces.backup}</View>}
-        {pieces.series}
-        {pieces.season}
-        {pieces.dev}
-        {done.length > 0 && <Results done={done} wide={false} onMore={setMore} />}
+        <Flood tint={floodTint} height={edge.height} fade={edge.fade} />
+        {/* The greeting and the first hero sit on the colour; measured, so the flood fades out just under them. */}
+        <FloodZone tint={floodTint} onLayout={edge.onLayout}>
+          {pieces.header}
+          {pieces.asked}
+          {pieces.hero}
+        </FloodZone>
+        <View style={{ marginTop: AFTER_FLOOD }}>
+          {pieces.moreHeroes}
+          {pieces.backup && <View style={{ marginTop: backupDue && (moreLive || staleShown) ? space.md : 0 }}>{pieces.backup}</View>}
+          {pieces.series}
+          {pieces.season}
+          {pieces.dev}
+          {done.length > 0 && <Results done={done} wide={false} onMore={setMore} />}
+        </View>
       </Animated.ScrollView>
       <ScrollEdgeBar
         y={scrollY}
@@ -925,7 +934,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    backgroundColor: colors.goldDim,
+    // Frosted rather than gold, so it sits quietly on the page under the flood.
+    backgroundColor: isDay ? 'rgba(255,255,255,0.7)' : 'rgba(255,255,255,0.07)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: isDay ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.12)',
     borderRadius: radius.xl,
     paddingVertical: 4,
     paddingLeft: space.lg,

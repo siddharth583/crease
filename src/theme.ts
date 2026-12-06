@@ -216,6 +216,26 @@ export type TeamTheme = {
   line: string;
   /** The colour its floods are made from, when its accent is too light for white type on it. */
   flood?: string;
+  /** Its kit: the heritage look its own pages wear (see Kit). */
+  kit?: Kit;
+};
+/**
+ * A side's kit, after a heritage football shirt: a deep base (a midnight navy, a black-plum), antique gold for the trim
+ * and the ornament, and one deep note of its own. Its pages wear the base as the flood, the gold as the type and a
+ * wallpaper behind (tiles for one side, damask for the other), so the two read apart by hue and by pattern.
+ */
+export type Kit = {
+  /** The base, top and foot of the flood. */
+  base: [string, string];
+  /** The antique gold of the ornament. */
+  gold: string;
+  /** A paler gold for big type on the base (well past 4.5:1 on it). */
+  type: string;
+  /** Its one deep note. */
+  note: string;
+  /** The base taken light enough to lead type and data on a light page. */
+  lead: string;
+  wall: 'tiles' | 'damask';
 };
 const tint = (rgb: string, a: number) => `rgba(${rgb},${a})`;
 function theme(
@@ -223,7 +243,7 @@ function theme(
   accent: [light: string, dark: string],
   rgb: string,
   ink: [light: string, dark: string],
-  { onAccent = '#FFFFFF', flood }: { onAccent?: string; flood?: string } = {},
+  { onAccent = '#FFFFFF', flood, kit }: { onAccent?: string; flood?: string; kit?: Kit } = {},
 ): TeamTheme {
   return {
     label,
@@ -236,15 +256,46 @@ function theme(
     card: colors.surface,
     line: tint(rgb, 0.35),
     flood,
+    kit,
   };
 }
 const TEAM_THEMES: Record<string, TeamTheme> = {
   // Lightning and a crown: an electric blue against a deep royal purple with gold. One bright and one deep, so they
   // part by lightness as well as hue, and both read on light and dark.
   /** Copan Strikers: Lightning, an electric blue. */
-  'copan strikers': theme('Strikers', ['#0F8BE8', '#3DAEFF'], '61,174,255', ['#0864B0', '#7CC8FF']),
+  'copan strikers': theme('Strikers', ['#0F8BE8', '#3DAEFF'], '61,174,255', ['#0864B0', '#7CC8FF'], {
+    // Midnight navy and antique gold, the electric blue kept as the spark in the bolt. Tiled wallpaper.
+    kit: { base: isDay ? ['#1A2B55', '#0A1430'] : ['#14224A', '#050B1C'], gold: '#C9A45C', type: '#E8CB8A', note: '#3DAEFF', lead: '#22407F', wall: 'tiles' },
+  }),
   /** Copan Royals: Royal purple, with the gold of its crest. */
-  'copan royals': theme('Royals', ['#5B2A86', '#A57BD6'], '165,123,214', ['#5B2A86', '#C9A8F0'], { flood: '#5B2A86' }),
+  'copan royals': theme('Royals', ['#5B2A86', '#A57BD6'], '165,123,214', ['#5B2A86', '#C9A8F0'], {
+    flood: '#5B2A86',
+    // Black-plum and antique gold with a wine note, the purple of its crest gone deep. Baroque damask.
+    kit: { base: isDay ? ['#2A1838', '#0E0816'] : ['#22132E', '#07040B'], gold: '#C9A45C', type: '#E8CB8A', note: '#7A2338', lead: '#562F78', wall: 'damask' },
+  }),
+};
+/** A side's kit, if it has one. */
+export const kitOf = (name?: string | null): Kit | undefined => TEAM_THEMES[(name ?? '').trim().toLowerCase()]?.kit;
+/**
+ * A side's theme as its own pages wear it: with a kit, the kit over everything below the hero too. The deep base leads
+ * (navy, plum) for headings, highlights and the data, the gold edges the cards and warms the haze; after dark, where a
+ * deep base would vanish on black, the pale gold leads. Without a kit, its plain theme. Only for the side's own pages:
+ * everywhere else (series race, scorecards) its bright accent keeps the two sides apart.
+ */
+export const pageTheme = (name?: string | null): TeamTheme | null => {
+  const t = ownTeamTheme(name);
+  if (!t?.kit) return t ?? null;
+  const k = t.kit;
+  const lead = isDay ? k.lead : k.type;
+  return {
+    ...t,
+    accent: lead,
+    onAccent: isDay ? k.type : k.base[1],
+    ink: lead,
+    soft: isDay ? 'rgba(201,164,92,0.16)' : 'rgba(232,203,138,0.14)',
+    line: 'rgba(201,164,92,0.5)',
+    glow: isDay ? ['rgba(201,164,92,0.12)', 'rgba(201,164,92,0)'] : ['rgba(201,164,92,0.10)', 'rgba(201,164,92,0)'],
+  };
 };
 /** A side's own theme, if it has one. */
 export const ownTeamTheme = (name?: string | null): TeamTheme | undefined => TEAM_THEMES[(name ?? '').trim().toLowerCase()];
@@ -269,7 +320,12 @@ export const teamTheme = (name?: string | null): TeamTheme =>
 // the side that leads wears it alone, its colour into a deeper shade of the same hue.
 
 /** The app's own flood, a pitch green deep enough for white type, for a side without colours of its own. */
-export const FIELD: [string, string] = ['#2E9E4F', '#0B5A2A'];
+// Each flood has a light and a dark token, as every other colour does. In dark mode the hero sits on a black page, so
+// its colour is taken deeper and a little quieter (Apple's dark materials), and runs into a near-black of its hue
+// rather than glowing against the black: still deep enough for white type, never brighter than the content on it.
+export const FIELD: [string, string] = isDay ? ['#2E9E4F', '#0B5A2A'] : ['#1F7A3A', '#06301A'];
+/** Honours: the Awards flood, a gold deep enough for white type. */
+export const GOLD_FLOOD: [string, string] = isDay ? ['#C98A0C', '#6B4200'] : ['#9A6A0A', '#3A2400'];
 
 const rgbOf = (hex: string) => {
   const n = parseInt(hex.slice(1), 16);
@@ -316,11 +372,20 @@ export const forWhite = (hex: string) => {
   return c;
 };
 
+/** A flood's dark-mode token: the same hues, a step deeper and quieter, the far end near black. */
+const desat = (hex: string, by: number) => {
+  const [r, g, b] = rgbOf(hex);
+  const l = 0.3 * r + 0.59 * g + 0.11 * b;
+  return toHex(r + (l - r) * by, g + (l - g) * by, b + (l - b) * by);
+};
+const night = ([a, b]: [string, string]): [string, string] => (isDay ? [a, b] : [desat(shade(a, 0.2), 0.05), desat(shade(b, 0.62), 0.08)]);
+
 /** One side's flood: its colour into a deeper shade of it, or the pitch. */
 export const sideTint = (name?: string | null): [string, string] => {
   const t = ownTeamTheme(name);
+  if (t?.kit) return t.kit.base;
   const c = t?.flood ?? t?.accent;
-  return c ? [forWhite(c), shade(forWhite(c), 0.45)] : FIELD;
+  return c ? night([forWhite(c), shade(forWhite(c), 0.45)]) : FIELD;
 };
 
 /** Two sides' flood, the first side's colour first; one side's alone when the two hues would clash. */
@@ -331,5 +396,5 @@ export const pairTint = (a?: string | null, b?: string | null): [string, string]
   if (!ca || !cb) return sideTint(ca ? a : b);
   const gap = Math.abs(hueOf(ca) - hueOf(cb));
   if (Math.min(gap, 360 - gap) > 100) return sideTint(a);
-  return [forWhite(ca), forWhite(cb)];
+  return night([forWhite(ca), forWhite(cb)]);
 };

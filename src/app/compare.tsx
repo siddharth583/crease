@@ -7,14 +7,14 @@ import { PlayerAvatar, PlayerFigure } from '../components/Avatar.tsx';
 import { photoFor } from '../engine/photos.ts';
 import { usePhotos } from '../store/sync.tsx';
 import { BigTitle, IconButton, MetaPill, PressableScale, Screen, SectionLabel } from '../components/ui.tsx';
-import { Flood, Glass, ScrollEdgeBar, GlassButton } from '../components/Glass.tsx';
+import { AFTER_FLOOD, Flood, Glass, ScrollEdgeBar, GlassButton, useFloodEdge, FloodZone } from '../components/Glass.tsx';
 import { GrowBar, Rise } from '../components/motion.tsx';
 import { TeamCrest } from '../components/TeamCrest.tsx';
 import { Columns, Page, useLayout } from '../components/layout.tsx';
 import { COMMON_TEAM, battingAverage, bestFigures, bowlingAverage, bowlingOvers, careerStats, economy, strikeRate, type Career } from '../engine/stats.ts';
 import { useMatches } from '../store/matches.tsx';
 import { useSquad } from '../store/squad.ts';
-import { colors, font, ink, radius, space, teamTheme, type, pairTint } from '../theme.ts';
+import { colors, font, ink, radius, space, teamTheme, type, FIELD } from '../theme.ts';
 
 // Two players side by side: a face-off on their two sides' colours, how many categories each leads big on either
 // side, then every figure as a pair of bars from the middle, the better one lit. Opened from a player's page; the
@@ -142,6 +142,7 @@ function Picker({ careers, not, onPick }: { careers: Career[]; not: string; onPi
 
 export default function Compare() {
   const insets = useSafeAreaInsets();
+  const edge = useFloodEdge(insets.top + 380);
   const { a: aKey, b: bKey } = useLocalSearchParams<{ a: string; b?: string }>();
   const { matches } = useMatches();
   const { squad } = useSquad();
@@ -162,13 +163,14 @@ export default function Compare() {
   const colA = teamTheme(a?.team).accent;
   const colBRaw = teamTheme(b?.team).accent;
   const colB = colBRaw === colA ? colors.cyan : colBRaw;
-  const tint: [string, string] = a && b && facing ? pairTint(a.team, b.team) : pairTint(a?.team ?? '', a?.team ?? '');
+  const tint = FIELD;
 
   // Side by side on a tablet or laptop: overall over batting beside bowling over fielding, the two columns the same
   // number of lines, so they end level.
   const table = (g: (typeof groups)[number], gi: number) => (
     <View key={g.title}>
-      <SectionLabel>{g.title}</SectionLabel>
+      {/* The first table of each column starts the page under the flood, which already leaves room above it. */}
+      <SectionLabel flush={gi === 0 || (wide && gi === 2)}>{g.title}</SectionLabel>
       <View style={styles.group}>
         {g.rows.map((r, i) => {
           // Bars grow outwards from the middle; the lower-is-better rows still show the raw size, the better figure is lit.
@@ -220,38 +222,23 @@ export default function Compare() {
         scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: Platform.OS !== 'web' })}
       >
-        <Flood motif="leheriya" tint={tint} height={insets.top + (facing ? (wide ? 640 : 600) : 380)} />
-        <Page max={980}>
-          {topBar}
-          {!a ? (
-            <>
+        <Flood motif="duel" tint={tint} height={edge.height} fade={edge.fade} />
+        {/* What sits on the colour, measured, so the flood fades out just under it and the page starts below. */}
+        <FloodZone tint={tint} onLayout={edge.onLayout}>
+          <Page max={980}>
+            {topBar}
+            {!a ? (
               <BigTitle onTint title="Pick two" sub="side by side" style={{ marginTop: space.md }} />
-              <SectionLabel sub="most played">First player</SectionLabel>
-              <Picker careers={careers} not="" onPick={setFirst} />
-            </>
-          ) : !facing || !b ? (
-            <>
+            ) : !facing || !b ? (
               <View style={styles.pickHero}>
                 <Glass tone="onColor" style={[styles.disc, { width: 88, height: 88, borderRadius: 44 }]}>
                   <PlayerAvatar name={a.name} size={74} />
                 </Glass>
                 <BigTitle onTint title={a.name} sub="with whom?" style={{ flex: 1 }} />
               </View>
-              <SectionLabel sub="most played">Pick a player</SectionLabel>
-              <Picker
-                careers={careers}
-                not={a.key}
-                onPick={(key) => {
-                  setPicked(key);
-                  setPicking(false);
-                }}
-              />
-            </>
-          ) : (
-            <>
+            ) : (
               <View style={styles.heroBare}>
                 <View style={styles.pills}>
-                  <MetaPill onTint icon="git-compare-outline" label="Head to head" />
                   <MetaPill onTint icon="stats-chart" label={`${edgeA + edgeB} categories decided`} />
                 </View>
                 <View style={styles.faces}>
@@ -272,6 +259,29 @@ export default function Compare() {
                   <Text style={styles.heroGoText}>Pick another player</Text>
                 </PressableScale>
               </View>
+            )}
+          </Page>
+        </FloodZone>
+        <Page max={980} style={{ marginTop: AFTER_FLOOD }}>
+          {!a ? (
+            <>
+              <SectionLabel flush sub="most played">First player</SectionLabel>
+              <Picker careers={careers} not="" onPick={setFirst} />
+            </>
+          ) : !facing || !b ? (
+            <>
+              <SectionLabel flush sub="most played">Pick a player</SectionLabel>
+              <Picker
+                careers={careers}
+                not={a.key}
+                onPick={(key) => {
+                  setPicked(key);
+                  setPicking(false);
+                }}
+              />
+            </>
+          ) : (
+            <>
               {wide ? (
                 <Columns weights={[1, 1]} gap={space.lg}>
                   <View>{groups.slice(0, 2).map((g, i) => table(g, i))}</View>

@@ -7,8 +7,8 @@ import { BigHits } from '../../components/BigHits.tsx';
 import { Avatar, PlayerFigure } from '../../components/Avatar.tsx';
 import { Columns, Page, useLayout } from '../../components/layout.tsx';
 import { RatingChips } from '../../components/Ratings.tsx';
-import { BigTitle, Button, Card, IconButton, MetaPill, PageToneProvider, PressableScale, Screen, SectionLabel, StatRow, useToast } from '../../components/ui.tsx';
-import { Flood, Glass, ScrollEdgeBar, GlassButton } from '../../components/Glass.tsx';
+import { BigTitle, Button, Card, IconButton, MetaPill, PageToneProvider, PressableScale, Screen, SectionLabel, Sheet, StatRow, useToast } from '../../components/ui.tsx';
+import { AFTER_FLOOD, Flood, Glass, ScrollEdgeBar, GlassButton, useFloodEdge, FloodZone, HeroCard } from '../../components/Glass.tsx';
 import { playerRatings } from '../../engine/ratings.ts';
 import { bigHits, matchups } from '../../engine/records.ts';
 import { battingAverage, bestFigures, careerStats, economy, playerKey, strikeRate } from '../../engine/stats.ts';
@@ -22,7 +22,7 @@ import { TeamCrest } from '../../components/TeamCrest.tsx';
 import { RequestEditor, RoleChip, SignOutButton, SyncLine } from '../../components/ClubSync.tsx';
 import { useClubSync, usePhotos, useSetPhoto } from '../../store/sync.tsx';
 import { pickPhoto } from '../../store/files.ts';
-import { colors, font, ownTeamTheme, radius, space, teamTheme, type, sideTint } from '../../theme.ts';
+import { colors, font, pageTheme, radius, space, teamTheme, type, sideTint } from '../../theme.ts';
 
 // My profile: who's signed in and what they can do in the club, and their own cricket once they say which squad
 // player they are. That choice is kept on this phone, for each account. It reads like my own player page: my side's
@@ -32,6 +32,7 @@ const fmt = (n: number | null, digits = 1) => (n === null ? '–' : n.toFixed(di
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
+  const edge = useFloodEdge(insets.top + 460);
   const { wide, desk, gutter } = useLayout();
   const { matches } = useMatches();
   const { squad } = useSquad();
@@ -62,7 +63,9 @@ export default function ProfileScreen() {
   // from here (the admin links emails in The squad). A copy without the club sync keeps it on the phone.
   const myPhoto = photoFor(photos, me);
   const photoOwner = sync.status === 'unavailable' ? (player ? { name: player.name } : null) : byEmail ? { name: byEmail.name, email: account } : null;
+  const [photoMenu, setPhotoMenu] = useState(false);
   const changePhoto = async (remove = false) => {
+    setPhotoMenu(false);
     if (!photoOwner) return;
     try {
       const photo = remove ? null : await pickPhoto();
@@ -78,7 +81,7 @@ export default function ProfileScreen() {
   const others = [...squad].sort((a, b) => a.name.localeCompare(b.name));
   // My cricket wears my side's colours, as my player page does.
   const side = teamTheme(career?.team);
-  const tone = ownTeamTheme(career?.team) ?? null;
+  const tone = pageTheme(career?.team);
   const tint = sideTint(career?.team);
 
   const [query, setQuery] = useState('');
@@ -159,19 +162,19 @@ export default function ProfileScreen() {
             width={desk ? 190 : 150}
             height={desk ? 220 : 176}
             fallback={
-              <Glass tone="onColor" style={[styles.ring, desk && styles.ringDesk]}>
+              <Glass tone="onColor" style={[styles.ring, desk && styles.ringDesk, tone?.kit && { borderWidth: 1.5, borderColor: tone.kit.gold }]}>
                 <Avatar photo={myPhoto ?? sync.user?.photo} name={me ?? ''} size={desk ? 152 : 120} />
               </Glass>
             }
           />
           {photoOwner ? (
-            <PressableScale accessibilityLabel={myPhoto ? 'Change my photo' : 'Add my photo'} onPress={() => void changePhoto()} scaleTo={0.9} style={styles.camera}>
+            <PressableScale accessibilityLabel={myPhoto ? 'Change or remove my photo' : 'Add my photo'} onPress={() => (myPhoto ? setPhotoMenu(true) : void changePhoto())} scaleTo={0.9} hitSlop={8} style={styles.camera}>
               <Icon name="camera" size={16} color="#000000" />
             </PressableScale>
           ) : null}
         </View>
         <View style={{ gap: space.md, flexShrink: 1 }}>
-          <Text style={[styles.heroName, wide && styles.heroNameWide]} numberOfLines={2} accessibilityRole="header">
+          <Text style={[styles.heroName, wide && styles.heroNameWide, tone?.kit && { color: tone.kit.type }]} numberOfLines={2} accessibilityRole="header">
             {me}
           </Text>
           <View style={styles.pills}>
@@ -195,9 +198,8 @@ export default function ProfileScreen() {
           <Text style={styles.heroFigUnit}>runs</Text>
         </View>
       </View>
-      <Glass tone="onColor" style={[styles.heroGlass, wide && { maxWidth: 560 }]}>
+      <HeroCard style={[styles.heroGlass, wide && { maxWidth: 560 }]}>
         <StatRow
-          onTint
           size={24}
           items={[
             { value: (career?.matches ?? 0).toLocaleString(), label: 'Matches' },
@@ -205,23 +207,8 @@ export default function ProfileScreen() {
             { value: won.toLocaleString(), label: 'Won' },
           ]}
         />
-      </Glass>
-      {photoOwner ? (
-        <View style={[styles.photoRow, wide && { maxWidth: 560 }]}>
-          <PressableScale accessibilityLabel={myPhoto ? 'Change my photo' : 'Add my photo'} onPress={() => void changePhoto()} wrapStyle={{ flex: 1 }} style={styles.heroGo}>
-            <Icon name="camera-outline" size={18} color="#000000" />
-            <Text style={styles.heroGoText}>{myPhoto ? 'Change photo' : 'Add photo'}</Text>
-          </PressableScale>
-          {myPhoto ? (
-            <PressableScale accessibilityLabel="Remove my photo" onPress={() => void changePhoto(true)} scaleTo={0.94}>
-              <Glass tone="onColor" style={styles.glassPill}>
-                <Icon name="close-outline" size={18} color="#FFFFFF" />
-                <Text style={styles.glassPillText}>Remove</Text>
-              </Glass>
-            </PressableScale>
-          ) : null}
-        </View>
-      ) : Boolean(me && sync.user) ? (
+      </HeroCard>
+      {!photoOwner && me && sync.user ? (
         <Text style={styles.heroNote}>To set your photo, ask the admin to add {account} to your name in The squad.</Text>
       ) : null}
     </View>
@@ -304,7 +291,7 @@ export default function ProfileScreen() {
   const careerBody = career ? (
     <>
       <View>
-        <SectionLabel flush={wide} sub="at a glance">
+        <SectionLabel flush sub="at a glance">
           My numbers
         </SectionLabel>
         {tiles}
@@ -317,7 +304,7 @@ export default function ProfileScreen() {
     </>
   ) : (
     <View>
-      <SectionLabel flush={wide} sub="at a glance">
+      <SectionLabel flush sub="at a glance">
         My numbers
       </SectionLabel>
       <Card style={{ borderRadius: 22 }}>
@@ -330,7 +317,6 @@ export default function ProfileScreen() {
   const pickerHero = (
     <View style={styles.heroBare}>
       <BigTitle onTint title="Welcome" sub="Who are you?" />
-      <Text style={styles.heroNote}>Tap your name.</Text>
       {guess && (
         <PressableScale accessibilityLabel={`Yes, I’m ${guess.name}`} onPress={() => choose(guess.name)} style={styles.heroGo}>
           <Icon name="checkmark" size={18} color="#000000" />
@@ -343,7 +329,9 @@ export default function ProfileScreen() {
   );
   const picker = (
     <View>
-      <SectionLabel sub={`${others.length} players`}>The squad</SectionLabel>
+      <SectionLabel flush sub={`${others.length} players`}>
+        The squad
+      </SectionLabel>
       <View style={styles.search}>
         <Icon name="search" size={16} color={colors.muted} />
         <TextInput value={query} onChangeText={setQuery} placeholder="Search the squad" placeholderTextColor={colors.faint} accessibilityLabel="Search the squad" style={styles.searchInput} />
@@ -411,14 +399,31 @@ export default function ProfileScreen() {
           scrollEventThrottle={16}
           onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: Platform.OS !== 'web' })}
         >
-          <Flood motif="bandhani" tint={tint} height={insets.top + (me ? (wide ? 560 : 720) : 460)} />
-          <Page>
-            {topBar}
-            {me ? heroCard : pickerHero}
-            {body}
-          </Page>
+          <Flood motif="bat" team={career?.team} tint={tint} height={edge.height} fade={edge.fade} />
+          {/* The bar and the hero sit on my colour; measured, so the flood fades out just under them and the page starts below. */}
+          <FloodZone tint={tint} onLayout={edge.onLayout}>
+            <Page>
+              {topBar}
+              {me ? heroCard : pickerHero}
+            </Page>
+          </FloodZone>
+          <Page style={{ marginTop: AFTER_FLOOD }}>{body}</Page>
         </Animated.ScrollView>
         <ScrollEdgeBar y={scrollY} from={me ? 260 : 120} title={me ?? 'Me'} right={<IconButton icon="settings-outline" label="Settings" onPress={openSettings} />} />
+        {/* The camera badge's choices once there is a photo: a new one, or none. Rare, so off the hero. */}
+        <Sheet visible={photoMenu} onClose={() => setPhotoMenu(false)} title="Your photo">
+          <View style={styles.optionGroup}>
+            <PressableScale accessibilityLabel="Choose a new photo" onPress={() => void changePhoto()} style={styles.option}>
+              <Icon name="image-outline" size={20} color={colors.accentInk} />
+              <Text style={styles.optionText}>Choose a new photo</Text>
+            </PressableScale>
+            <View style={styles.rule} />
+            <PressableScale accessibilityLabel="Remove my photo" onPress={() => void changePhoto(true)} style={styles.option}>
+              <Icon name="trash-outline" size={20} color={colors.danger} />
+              <Text style={[styles.optionText, { color: colors.danger }]}>Remove photo</Text>
+            </PressableScale>
+          </View>
+        </Sheet>
         {toast.element}
       </Screen>
     </PageToneProvider>
@@ -426,6 +431,9 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+  optionGroup: { backgroundColor: colors.surfaceHi, borderRadius: radius.xl, overflow: 'hidden' },
+  option: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, minHeight: 56 },
+  optionText: { color: colors.text, fontSize: 17, ...font.regular },
   note: { color: colors.muted, fontSize: 13, ...font.regular, lineHeight: 18 },
   body: { color: colors.text, fontSize: 15, ...font.semibold },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
@@ -444,13 +452,11 @@ const styles = StyleSheet.create({
   topBar: { gap: space.sm, marginBottom: space.xl },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   wordmark: { color: '#FFFFFF', fontSize: 28, ...font.heavy, letterSpacing: -0.8 },
-  glassPill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 56, paddingHorizontal: space.xl, borderRadius: 28 },
-  glassPillText: { color: '#FFFFFF', fontSize: 17, ...font.semibold },
   heroBare: { gap: space.xl, paddingBottom: space.sm },
   who: { gap: space.lg },
   ring: { width: 136, height: 136, borderRadius: 68, alignItems: 'center', justifyContent: 'center' },
   ringDesk: { width: 172, height: 172, borderRadius: 86 },
-  camera: { position: 'absolute', right: 2, bottom: 2, width: 38, height: 38, borderRadius: 19, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', boxShadow: '0px 4px 14px rgba(0,0,0,0.25)' },
+  camera: { position: 'absolute', right: 6, bottom: 6, width: 38, height: 38, borderRadius: 19, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', boxShadow: '0px 4px 14px rgba(0,0,0,0.25)' },
   heroName: { color: '#FFFFFF', fontSize: 44, lineHeight: 48, ...font.heavy, letterSpacing: -1.6 },
   heroNameWide: { fontSize: 60, lineHeight: 64, letterSpacing: -2.4 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
@@ -462,7 +468,6 @@ const styles = StyleSheet.create({
   heroFigUnit: { color: 'rgba(255,255,255,0.7)', fontSize: 24, ...font.heavy, letterSpacing: -0.5, marginBottom: 18 },
   heroGlass: { borderRadius: 22, padding: space.lg, marginTop: -space.sm },
   heroNote: { color: 'rgba(255,255,255,0.82)', fontSize: 15, ...font.medium, lineHeight: 21, maxWidth: 420 },
-  photoRow: { flexDirection: 'row', gap: space.sm, alignItems: 'center' },
   heroGo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 56, paddingHorizontal: space.xl, borderRadius: radius.pill, backgroundColor: '#FFFFFF', boxShadow: '0px 10px 30px rgba(0,0,0,0.25)' },
   heroGoText: { color: '#000000', ...font.semibold, fontSize: 17 },
 

@@ -2,7 +2,7 @@ import { Icon } from './Icon.tsx';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { MatchRating } from '../engine/ratings.ts';
-import { colors, font, radius, space, type } from '../theme.ts';
+import { colors, font, forWhite, isDay, radius, space, tintToward, type } from '../theme.ts';
 import { PopIn } from './motion.tsx';
 import { PressableScale, usePageTone } from './ui.tsx';
 
@@ -46,14 +46,32 @@ export function RatingChips({ history, max = 8 }: { history: MatchRating[]; max?
 }
 
 /** The colour a rating's number is written in, and the wash behind it. */
-const inkOf = (r: number) => (r >= 8 ? colors.accentInk : r >= 6.5 ? colors.cyan : r < 5 ? colors.danger : colors.text);
-const washOf = (r: number) => (r >= 8 ? colors.accentDim : r >= 6.5 ? colors.cyanDim : r < 5 ? colors.dangerDim : colors.surfaceHi);
+const inkOf = (r: number, tint?: string) =>
+  tint ? (r < 5 ? colors.danger : r >= 6.5 ? forWhite(tint) : colors.text) : r >= 8 ? colors.accentInk : r >= 6.5 ? colors.cyan : r < 5 ? colors.danger : colors.text;
+/** On a page in a side's colour, one hue that deepens with the game (as Fitness rings do), not a traffic light. */
+const washOf = (r: number, tint?: string) =>
+  tint
+    ? r < 5
+      ? colors.dangerDim
+      : r >= 8
+        ? tintToward(tint, isDay ? 0.8 : 0.7, colors.surface)
+        : r >= 6.5
+          ? tintToward(tint, isDay ? 0.9 : 0.84, colors.surface)
+          : colors.surfaceHi
+    : r >= 8
+      ? colors.accentDim
+      : r >= 6.5
+        ? colors.cyanDim
+        : r < 5
+          ? colors.dangerDim
+          : colors.surfaceHi;
 
 /**
  * The player page's match ratings and nothing else: one tile per match, newest first, in one row that scrolls sideways. The
  * number is coloured by how good the game was; the best one wears a brass edge and a star. A tile opens that match.
  */
-export function MatchRatings({ history }: { history: MatchRating[] }) {
+/** `tint`: the page's colour (a side's), for the tiles to wear instead of the app's traffic-light greens and blues. */
+export function MatchRatings({ history, tint }: { history: MatchRating[]; tint?: string }) {
   if (history.length === 0) return null;
   const best = history.reduce((b, m) => (m.rating > b.rating ? m : b), history[0]);
   const size = 54;
@@ -67,15 +85,15 @@ export function MatchRatings({ history }: { history: MatchRating[] }) {
               scaleTo={0.94}
               onPress={() => router.push({ pathname: '/match/[id]', params: { id: m.matchId } })}
               accessibilityLabel={`${isBest ? 'Best match. ' : ''}Rated ${m.rating.toFixed(1)} out of 10 on ${day(m.date)}. Open the match`}
-              style={[styles.tile, { width: size, height: size * 1.05, backgroundColor: washOf(m.rating) }, isBest && styles.bestTile]}
+              style={[styles.tile, { width: size, height: size * 1.05, backgroundColor: isBest && tint ? forWhite(tint) : washOf(m.rating, tint) }, isBest && (tint ? { borderColor: 'transparent' } : styles.bestTile)]}
             >
               {isBest && (
                 <View style={styles.bestStar}>
                   <Icon name="star" size={9} color={colors.onAccent} />
                 </View>
               )}
-              <Text style={[styles.tileValue, { color: inkOf(m.rating), fontSize: 20 }]}>{m.rating.toFixed(1)}</Text>
-              <Text style={styles.tileDay} numberOfLines={1}>
+              <Text style={[styles.tileValue, { color: isBest && tint ? '#FFFFFF' : inkOf(m.rating, tint), fontSize: 20 }]}>{m.rating.toFixed(1)}</Text>
+              <Text style={[styles.tileDay, isBest && tint && { color: 'rgba(255,255,255,0.85)' }]} numberOfLines={1}>
                 {day(m.date)}
               </Text>
             </PressableScale>

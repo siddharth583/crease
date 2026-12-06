@@ -6,7 +6,7 @@ import { oversText, playerName, type BallView, type InningsState } from '../engi
 import { plural } from '../engine/text.ts';
 import { chaseChance, situationOf } from '../engine/winProb.ts';
 import type { Match } from '../engine/types.ts';
-import { colors, font, radius, space, type, pairTint } from '../theme.ts';
+import { colors, font, radius, space, type, FIELD } from '../theme.ts';
 import { Glass } from './Glass.tsx';
 import { PlayerAvatar } from './Avatar.tsx';
 import { PlayerPhoto } from './MomAward.tsx';
@@ -22,7 +22,8 @@ const native = Platform.OS !== 'web';
 export const rate = (runs: number, balls: number) => (balls ? ((runs * 6) / balls).toFixed(2) : '0.00');
 
 /** The two colours an innings is played in: the batting side's first, then the bowlers'. */
-export const liveTint = (batting: string, bowling: string): [string, string] => pairTint(batting, bowling);
+/** The live card's colours: the app's own, whoever is playing (team colours belong to team and player pages). */
+export const liveTint = (_batting: string, _bowling: string): [string, string] => FIELD;
 
 /** A "+4" that lifts off the score and fades whenever the total goes up. */
 function RunDelta({ runs }: { runs: number }) {
@@ -464,7 +465,8 @@ function Slot({ size }: { size: number }) {
 }
 
 /**
- * This over's six balls: tap one to fix it. Before the first ball of a new over, the last over stays on show. Empty
+ * This over's six balls: tap one to fix it. Between overs, until the next bowler is chosen, the last over stays on
+ * show; once they are, it's the new over's six empty slots, waiting for the first ball. Empty
  * slots are dashed, the over's total sits at the end. `docked` is the slimmer form that sits on the pad.
  */
 export function ThisOver({
@@ -481,7 +483,7 @@ export function ThisOver({
   docked?: boolean;
 }) {
   const current = inn.overs[inn.overs.length - 1] ?? [];
-  const showLast = current.length === 0 && inn.overs.length > 1;
+  const showLast = current.length === 0 && inn.overs.length > 1 && !inn.bowler;
   const balls = showLast ? inn.overs[inn.overs.length - 2] : current;
   const totals = inn.overTotals[inn.overTotals.length - (showLast ? 2 : 1)];
   const slots = showLast ? 0 : Math.max(0, 6 - (inn.legalBalls % 6 === 0 && current.length === 0 ? 0 : inn.legalBalls % 6));

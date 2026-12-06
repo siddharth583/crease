@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addEvent, addPlayer, creaseAt, laterArrival, notOutAt, movePlayer, renamePlayer, describeEvent, dismissal, highlights, matchState, newMatch, oversLeft, replaceBall, replaceOver, retirements, setOvers, setRetirement, startSuperOver, undo, type OverBall } from './engine.ts';
+import { addEvent, addNamedPlayer, addPlayer, changePlayer, couldComeIn, nameTakenBy, creaseAt, laterArrival, notOutAt, movePlayer, renamePlayer, describeEvent, dismissal, highlights, matchState, newMatch, oversLeft, replaceBall, replaceOver, retirements, setOvers, setRetirement, startSuperOver, undo, type OverBall } from './engine.ts';
 import { momChoices, playerOfTheMatch } from './stats.ts';
 import type { BallEvent, InningsEvent, Match, Rules, Team } from './types.ts';
 
@@ -758,6 +758,100 @@ test('a player can be renamed after the match, keeping every ball', () => {
   assert.equal(matchState(renamed).innings[0].batters[0].runs, 5, 'their runs stay theirs');
   assert.equal(renamePlayer(m, 'a1', '   '), null, 'a name can’t be empty');
   assert.equal(renamePlayer(m, 'a1', 'a1'), m, 'the same name changes nothing');
+});
+
+test('a player can be replaced by someone else, who takes over every ball, wicket and over', () => {
+  let m = start(setup({ overs: 1 }));
+  m = play(m, ball(4), ball(0, undefined, { kind: 'caught', playerOut: 'a1', fielder: 'b2' }));
+  m = { ...m, teams: [{ ...m.teams[0], players: m.teams[0].players.map((p) => (p.id === 'a1' ? { ...p, role: 'bat' as const } : p)) }, m.teams[1]] };
+  const swapped = changePlayer(m, 'a1', '  Anshul   Rana ', { replace: true }) as Match;
+  assert.equal(typeof swapped, 'object');
+  const a1 = swapped.teams[0].players.find((p) => p.id === 'a1')!;
+  assert.equal(a1.name, 'Anshul Rana');
+  assert.equal(a1.role, undefined, 'the role was the one replaced');
+  const s = matchState(swapped).innings[0];
+  assert.equal(s.batters[0].id, 'a1');
+  assert.equal(s.batters[0].runs, 4, 'their runs are the new player’s');
+  assert.equal(dismissal(swapped, s.batters[0]), dismissal(m, matchState(m).innings[0].batters[0]), 'out the same way');
+  // A bowler too: their overs follow.
+  const bowler = changePlayer(m, 'b1', 'New Bowler', { replace: true }) as Match;
+  assert.equal(matchState(bowler).innings[0].bowlers[0].id, 'b1');
+  assert.match(dismissal(bowler, matchState(bowler).innings[0].batters[0]), /New Bowler/);
+});
+
+test('a rename keeps the role; nobody can take a name already in either side', () => {
+  const m = setup();
+  const withRole: Match = { ...m, teams: [{ ...m.teams[0], players: m.teams[0].players.map((p) => (p.id === 'a1' ? { ...p, role: 'wk' as const } : p)) }, m.teams[1]] };
+  const renamed = changePlayer(withRole, 'a1', 'Siddharth') as Match;
+  assert.equal(renamed.teams[0].players[0].role, 'wk');
+  assert.match(String(changePlayer(m, 'a1', 'A2')), /a2 is already playing for A/, 'any case, same side');
+  assert.match(String(changePlayer(m, 'a1', ' b3 ', { replace: true })), /already playing for B/, 'the other side too');
+  assert.equal((changePlayer(m, 'a1', 'A1') as Match).teams[0].players[0].name, 'A1', 'their own name in another case is fine');
+  assert.equal(changePlayer(m, 'a1', 'a1'), m, 'the same name changes nothing');
+  assert.equal(changePlayer(m, 'a1', '  '), null);
+  assert.equal(changePlayer(m, 'zz', 'Someone'), null);
+  // The app counts an old name as the player's name now.
+  const now = (x: string) => (x.trim().toLowerCase() === 'rohit' ? 'rohit kumar' : x.trim().toLowerCase());
+  const alias = (a: string, b: string) => now(a) === now(b);
+  const rohit: Match = { ...m, teams: [m.teams[0], { ...m.teams[1], players: m.teams[1].players.map((p) => (p.id === 'b2' ? { ...p, name: 'Rohit Kumar' } : p)) }] };
+  assert.equal(nameTakenBy(rohit, 'a1', 'Rohit', alias)?.player.id, 'b2');
+  assert.equal(nameTakenBy(rohit, 'a1', 'Rohit'), null);
+});
+
+test('the common player is changed on both sides, and isn’t taken by their own other half', () => {
+  const m = setup();
+  const both: Match = {
+    ...m,
+    teams: [
+      { ...m.teams[0], players: [...m.teams[0].players, { id: 'ca', name: 'Joker', common: true }] },
+      { ...m.teams[1], players: [...m.teams[1].players, { id: 'cb', name: 'Joker', common: true }] },
+    ],
+  };
+  const fixed = changePlayer(both, 'ca', 'Joker Two', { replace: true }) as Match;
+  assert.deepEqual(
+    fixed.teams.map((t) => t.players.find((p) => p.common)?.name),
+    ['Joker Two', 'Joker Two'],
+  );
+  assert.equal(nameTakenBy(both, 'cb', 'joker'), null);
+});
+
+test('someone left out of the XI is added after the match and given the overs another was down for', () => {
+  // Rajeev (b1) is down for the first over, with a wicket; Charanjeet really bowled it.
+  let m = setup({ overs: 2 });
+  m = { ...m, teams: [m.teams[0], { ...m.teams[1], players: m.teams[1].players.map((p) => (p.id === 'b1' ? { ...p, name: 'Rajeev' } : p)) }] };
+  m = start(m);
+  m = play(m, ball(4), ball(0), ball(1), ball(0, undefined, { kind: 'bowled', playerOut: 'a2' }), { type: 'batter', batter: 'a3' }, ball(0), ball(2));
+  m = play(m, { type: 'bowler', bowler: 'b2' }, ball(1));
+  assert.match(String(addNamedPlayer(m, 'b', ' rajeev ', 'c1')), /Rajeev is already playing for B/);
+  assert.match(String(addNamedPlayer(m, 'b', 'A3', 'c1')), /already playing for A/, 'nor anyone on the other side');
+  assert.equal(addNamedPlayer(m, 'b', '  ', 'c1'), null);
+  assert.equal(addNamedPlayer(m, 'zz', 'Charanjeet', 'c1'), null);
+  const added = addNamedPlayer(m, 'b', '  Charanjeet ', 'c1') as Match;
+  assert.equal(added.teams[1].players.at(-1)!.name, 'Charanjeet');
+  assert.equal(added.teams[1].players.length, 5);
+  // Now the over goes to him: its runs, its wicket and its dots move from Rajeev.
+  const fixed = replaceOver(added, 0, 0, draftOf(added, 0).map((d) => ({ ...d, bowler: 'c1' }))) as Match;
+  assert.equal(typeof fixed, 'object');
+  const s = matchState(fixed).innings[0];
+  const charanjeet = s.bowlers.find((b) => b.id === 'c1')!;
+  assert.deepEqual([charanjeet.balls, charanjeet.runs, charanjeet.wickets], [6, 7, 1]);
+  assert.equal(s.bowlers.find((b) => b.id === 'b1'), undefined, 'Rajeev bowled nothing');
+  assert.match(dismissal(fixed, s.batters.find((b) => b.id === 'a2')!), /Charanjeet/);
+  assert.equal(s.runs, matchState(m).innings[0].runs, 'the total is the same');
+  // The second over is still b2's.
+  assert.equal(s.bowlers.find((b) => b.id === 'b2')!.balls, 1);
+  // The added player can come in to bat for their side too.
+  const forA = addNamedPlayer(m, 'a', 'Late Arrival', 'c2') as Match;
+  assert.ok(couldComeIn(forA, 0).includes('c2'));
+});
+
+test('a side that was all out can’t gain a player: it would reopen the innings', () => {
+  let m = start(setup({ overs: 2 }, 3));
+  m = play(m, ball(0, undefined, { kind: 'bowled', playerOut: 'a1' }), { type: 'batter', batter: 'a3' }, ball(0, undefined, { kind: 'bowled', playerOut: 'a3' }));
+  assert.equal(matchState(m).innings[0].status, 'done');
+  assert.match(String(addNamedPlayer(m, 'a', 'Someone', 'c1')), /A were all out/);
+  // The bowling side can still gain one.
+  assert.equal(typeof addNamedPlayer(m, 'b', 'Someone', 'c1'), 'object');
 });
 
 test('last man standing: the lone batter is credited with every run, after singles and over ends too', () => {

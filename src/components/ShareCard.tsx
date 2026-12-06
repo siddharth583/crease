@@ -49,7 +49,7 @@ function Card({ match, all }: { match: Match; all: Match[] }) {
   return (
     <View style={styles.card}>
       <LinearGradient colors={['#17402B', '#0D2418', '#07120C']} style={StyleSheet.absoluteFill} />
-      <Motif kind="jaali" opacity={0.05} />
+      <Motif kind="seam" opacity={0.05} />
       <View style={styles.top}>
         <AppMark size={24} />
         <Text style={styles.brand}>CREASE</Text>

@@ -155,7 +155,7 @@ export default function SettingsScreen() {
           </View>
           <Button
             variant="ghost"
-            label={backing ? 'Making the backup…' : 'Back up everything'}
+            label={backing ? 'Backing up…' : 'Back up'}
             icon="cloud-upload-outline"
             disabled={backing}
             onPress={async () => {
@@ -170,7 +170,7 @@ export default function SettingsScreen() {
         </DataRow>
         <SeamDivider />
         <DataRow icon="document-text-outline" title="Share matches" body="As a PDF, a picture or a match file.">
-          <Button variant="ghost" label="Export matches as PDF, picture or file" icon="share-social-outline" disabled={!matches.length} onPress={() => setExporting(true)} />
+          <Button variant="ghost" label="Export…" icon="share-social-outline" disabled={!matches.length} onPress={() => setExporting(true)} />
         </DataRow>
         <SeamDivider />
         <DataRow icon="trophy-outline" title="Record book" body="Every record from every match.">
@@ -188,7 +188,7 @@ export default function SettingsScreen() {
               title="Import a backup or match file"
               body="Only adds. Nothing is doubled."
             >
-              <Button variant="ghost" label="Import a backup or match file" icon="push-outline" onPress={() => importFile()} />
+              <Button variant="ghost" label="Import…" icon="push-outline" onPress={() => importFile()} />
             </DataRow>
           </>
         )}
@@ -213,7 +213,7 @@ export default function SettingsScreen() {
   );
   const danger = user ? (
     <>
-      <GroupHeader icon="warning-outline" title="Danger zone" />
+      <GroupHeader icon="person-circle-outline" title="Account" />
       <Card style={[{ gap: space.sm }, styles.dangerCard]}>
         <Text style={styles.note}>Matches stay safe in the club.</Text>
         <SignOutButton />

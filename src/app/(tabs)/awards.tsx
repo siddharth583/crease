@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Animated, Platform, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlayerAvatar } from '../../components/Avatar.tsx';
-import { Flood, Glass, ScrollEdgeBar } from '../../components/Glass.tsx';
+import { AFTER_FLOOD, Flood, Glass, ScrollEdgeBar, useFloodEdge, FloodZone, HeroCard } from '../../components/Glass.tsx';
 import { Columns, Page, useLayout } from '../../components/layout.tsx';
 import { BigTitle, Card, FadeIn, inYear, matchYears, MetaPill, PressableScale, Screen, SectionLabel, StatRow, type IconName } from '../../components/ui.tsx';
 import { Rise } from '../../components/motion.tsx';
@@ -13,7 +13,7 @@ import { StatsNav } from '../../components/StatsNav.tsx';
 import { seasonAwards, type Award } from '../../engine/awards.ts';
 import { useMatches } from '../../store/matches.tsx';
 import { useSquad } from '../../store/squad.ts';
-import { colors, font, radius, space, type } from '../../theme.ts';
+import { colors, font, radius, space, type, GOLD_FLOOD } from '../../theme.ts';
 import { TeamCrest } from '../../components/TeamCrest.tsx';
 import { careerStats, type Career } from '../../engine/stats.ts';
 
@@ -23,7 +23,6 @@ import { careerStats, type Career } from '../../engine/stats.ts';
 const openPlayer = (key: string) => () => router.push({ pathname: '/player/[key]', params: { key } });
 
 /** A deep brass, for the flood behind the Player of the Season: deep enough for white type. */
-const GOLD: [string, string] = ['#C98A0C', '#6B4200'];
 
 /** A filter chip on the flood: glass when off, white when picked, with how many it holds. */
 function TintChip({ label, count, on, onPress }: { label: string; count?: number; on: boolean; onPress: () => void }) {
@@ -84,9 +83,8 @@ function Headline({ award, career, wide }: { award: Award; career?: Career; wide
           <Text style={styles.heroLine}>{sentence(w.sub)}</Text>
         </View>
         {career && (
-          <Glass tone="onColor" style={styles.heroGlass}>
+          <HeroCard style={styles.heroGlass}>
             <StatRow
-              onTint
               size={22}
               items={[
                 { value: String(career.batting.runs), label: 'Runs' },
@@ -95,9 +93,17 @@ function Headline({ award, career, wide }: { award: Award; career?: Career; wide
                 { value: String(career.history.filter((h) => h.won === true).length), label: 'Won' },
               ]}
             />
-          </Glass>
+          </HeroCard>
         )}
       </PressableScale>
+    </View>
+  );
+}
+
+/** The runners-up to the Player of the Season: a calm list on the page, under the flood. */
+function RunnersUp({ award }: { award: Award }) {
+  return (
+    <>
       {award.winners.length > 1 && (
         <View style={styles.nextGroup}>
           {award.winners.slice(1).map((x, i) => (
@@ -117,7 +123,7 @@ function Headline({ award, career, wide }: { award: Award; career?: Career; wide
           ))}
         </View>
       )}
-    </View>
+    </>
   );
 }
 
@@ -216,6 +222,7 @@ function Trophies({ cards }: { cards: Award[] }) {
 
 export default function Awards() {
   const insets = useSafeAreaInsets();
+  const edge = useFloodEdge(insets.top + 420);
   const { matches: every } = useMatches();
   const { squad } = useSquad();
   const layout = useLayout();
@@ -231,20 +238,23 @@ export default function Awards() {
   const standing = mvp ? `${mvp.name} is ${headline.title}` : awards.length ? `${cards.length} trophies handed out` : 'The caps and trophies of the season';
   const scrollY = useRef(new Animated.Value(0)).current;
 
+  const runnersUp = Boolean(headline && headline.winners.length > 1);
   const body = awards.length ? (
     <>
-      {headline && (
-        <FadeIn key={`h${year}`}>
-          <Headline award={headline} wide={wide} career={careers.find((c) => c.key === headline.winners[0]?.key)} />
+      {headline && runnersUp && (
+        <FadeIn key={`r${year}`}>
+          <RunnersUp award={headline} />
         </FadeIn>
       )}
       {cards.length > 0 && (
-        <SectionLabel sub={`${cards.length} ${cards.length === 1 ? 'award' : 'awards'}`}>Trophy cabinet</SectionLabel>
+        <SectionLabel flush={!runnersUp} sub={`${cards.length} ${cards.length === 1 ? 'award' : 'awards'}`}>
+          Trophy cabinet
+        </SectionLabel>
       )}
       <Trophies key={`t${year}`} cards={cards} />
     </>
   ) : (
-    <Card style={{ marginTop: space.xl }}>
+    <Card>
       <Text style={styles.empty}>Awards come with matches.</Text>
     </Card>
   );
@@ -256,24 +266,33 @@ export default function Awards() {
         scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: Platform.OS !== 'web' })}
       >
-        <Flood motif="ajrakh" tint={GOLD} height={insets.top + (headline ? (wide ? 900 : 1080) : 420)} />
-        <Page>
-          <View style={styles.head}>
-            <View style={wide ? { maxWidth: 420 } : null}>
-              <StatsNav onTint />
+        <Flood motif="rays" tint={GOLD_FLOOD} height={edge.height} fade={edge.fade} />
+        {/* The title, the seasons and the Player of the Season sit on the gold; measured, so the flood fades out just
+            under them and the runners-up and the trophies start on the page. */}
+        <FloodZone tint={GOLD_FLOOD} onLayout={edge.onLayout}>
+          <Page>
+            <View style={[styles.head, !headline && { marginBottom: 0 }]}>
+              <View style={wide ? { maxWidth: 420 } : null}>
+                <StatsNav onTint />
+              </View>
+              <BigTitle onTint title={title} sub={standing} />
+              {years.length > 1 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={!wide && styles.chipScroll} contentContainerStyle={[styles.chipRow, wide && { paddingHorizontal: 0 }]} accessibilityLabel="Pick a season">
+                  <TintChip label="Every season" count={every.length} on={year === null} onPress={() => setYear(null)} />
+                  {years.map((y) => (
+                    <TintChip key={y} label={String(y)} count={inYear(every, y).length} on={year === y} onPress={() => setYear(y)} />
+                  ))}
+                </ScrollView>
+              )}
             </View>
-            <BigTitle onTint title={title} sub={standing} />
-            {years.length > 1 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={!wide && styles.chipScroll} contentContainerStyle={[styles.chipRow, wide && { paddingHorizontal: 0 }]} accessibilityLabel="Pick a season">
-                <TintChip label="Every season" count={every.length} on={year === null} onPress={() => setYear(null)} />
-                {years.map((y) => (
-                  <TintChip key={y} label={String(y)} count={inYear(every, y).length} on={year === y} onPress={() => setYear(y)} />
-                ))}
-              </ScrollView>
+            {headline && (
+              <FadeIn key={`h${year}`}>
+                <Headline award={headline} wide={wide} career={careers.find((c) => c.key === headline.winners[0]?.key)} />
+              </FadeIn>
             )}
-          </View>
-          {body}
-        </Page>
+          </Page>
+        </FloodZone>
+        <Page style={{ marginTop: AFTER_FLOOD }}>{body}</Page>
       </Animated.ScrollView>
       {!wide && <ScrollEdgeBar y={scrollY} from={120} title={title} />}
     </Screen>
@@ -305,7 +324,7 @@ const styles = StyleSheet.create({
   heroLine: { color: 'rgba(255,255,255,0.85)', fontSize: 15, ...font.semibold, marginTop: -4 },
   heroGlass: { borderRadius: 22, padding: space.lg },
   // The runners-up: a calm grouped list off the flood, so it reads the same in light and dark.
-  nextGroup: { backgroundColor: colors.surface, borderRadius: 22, paddingHorizontal: space.lg, marginTop: space.sm },
+  nextGroup: { backgroundColor: colors.surface, borderRadius: 22, paddingHorizontal: space.lg },
   nextRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 60 },
   nextRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   nextRank: { width: 18, color: colors.faint, fontSize: 15, ...font.semibold, ...type.num },

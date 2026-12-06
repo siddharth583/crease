@@ -5,7 +5,7 @@ import { photoFor } from '../engine/photos.ts';
 import { displayName } from '../engine/stats.ts';
 import { usePhotos } from '../store/sync.tsx';
 import { colors, font } from '../theme.ts';
-import { PlayerPhoto } from './MomAward.tsx';
+import { PlayerPhoto, usePhotoKind } from './MomAward.tsx';
 
 const initials = (name: string) =>
   name
@@ -43,7 +43,10 @@ export function PlayerAvatar({ name, size }: { name: string; size: number }) {
  * at its edges instead. Without a photo, or off the web (where the picture can't be masked), `fallback` is shown.
  */
 export function PlayerFigure({ photo, width, height, fallback }: { photo?: string | null; width: number; height: number; fallback: ReactNode }) {
-  if (!photo || Platform.OS !== 'web') return <>{fallback}</>;
+  // Only a true cut-out stands free; a photo with its background (a square selfie, a drawn avatar) would read as a
+  // dark box melting at the edges, so it takes the clean ring instead.
+  const kind = usePhotoKind(photo);
+  if (!photo || Platform.OS !== 'web' || kind !== 'cutout') return <>{fallback}</>;
   return (
     <View style={{ width, height }}>
       <PlayerPhoto uri={photo} />

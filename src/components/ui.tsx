@@ -21,6 +21,8 @@ import type { BallView } from '../engine/engine.ts';
 import { useLayout } from './layout.tsx';
 import { useReducedMotion } from './motion.tsx';
 import { ballColors, colors, font, gradients, radius, space, type, edge, isDay, type TeamTheme } from '../theme.ts';
+import { KitWall } from './Kit.tsx';
+import { Motif, type MotifKind } from './Motif.tsx';
 
 export type { IconName } from './Icon.tsx';
 import type { IconName } from './Icon.tsx';
@@ -47,6 +49,13 @@ export function tap(kind: 'light' | 'medium' | 'heavy' | 'success' | 'warning' =
  * read it for their own highlights. Unset everywhere else.
  */
 const PageTone = createContext<TeamTheme | null>(null);
+/**
+ * A page's paper: the hero's pattern, carried on faintly under the whole page in the hero's hue, as a kit's wallpaper
+ * is on a side's own pages. The page's Flood names it; its Screen lays it.
+ */
+type Paper = { kind: MotifKind; color: string } | null;
+const PaperSetter = createContext<((p: Paper) => void) | null>(null);
+export const usePaperSetter = () => useContext(PaperSetter);
 export const PageToneProvider = PageTone.Provider;
 export const usePageTone = () => useContext(PageTone);
 
@@ -54,11 +63,17 @@ export const usePageTone = () => useContext(PageTone);
 export function Screen({ children, style, glow = true }: { children: ReactNode; style?: StyleProp<ViewStyle>; glow?: boolean }) {
   const insets = useSafeAreaInsets();
   const tone = usePageTone();
+  const [paper, setPaper] = useState<Paper>(null);
   return (
+    <PaperSetter.Provider value={setPaper}>
     <View style={[styles.screen, { paddingTop: insets.top }, style]}>
+      {!tone?.kit && paper && <Motif kind={paper.kind} color={paper.color} opacity={isDay ? 0.02 : 0.026} fade={false} />}
+      {/* A side's own pages: its wallpaper carries on under everything, faint, in the colour that leads the page. */}
+      {tone?.kit && <KitWall kit={tone.kit} color={tone.ink} opacity={isDay ? 0.05 : 0.06} hold={1} gone={1} />}
       {glow && <LinearGradient pointerEvents="none" colors={tone?.glow ?? gradients.glow} style={styles.glow} />}
       {children}
     </View>
+    </PaperSetter.Provider>
   );
 }
 
@@ -100,7 +115,7 @@ export function BigTitle({ title, sub, style, onTint }: { title: string; sub?: s
         {title}
       </Text>
       {sub ? (
-        <Text style={[styles.bigSub, onTint && { color: 'rgba(255,255,255,0.62)' }]} numberOfLines={3}>
+        <Text style={[styles.bigSub, onTint && { color: 'rgba(255,255,255,0.8)' }]} numberOfLines={3}>
           {sub}
         </Text>
       ) : null}
@@ -665,7 +680,7 @@ export const styles = StyleSheet.create({
   sectionLabel: { ...font.heavy, fontSize: 24, lineHeight: 30, letterSpacing: -0.5, color: colors.text, flexShrink: 1 },
   sectionSub: { ...font.heavy, color: colors.faint },
   bigTitle: { ...font.heavy, fontSize: 38, lineHeight: 42, letterSpacing: -0.9, color: colors.text },
-  bigSub: { ...font.heavy, fontSize: 38, lineHeight: 42, letterSpacing: -0.9, color: colors.faint },
+  bigSub: { ...font.bold, fontSize: 26, lineHeight: 31, letterSpacing: -0.5, color: colors.faint, marginTop: 2 },
   metaPill: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 26, paddingHorizontal: 10, borderRadius: radius.pill, alignSelf: 'flex-start' },
   metaPillText: { fontSize: 12, ...font.semibold },
   statRow: { flexDirection: 'row', gap: space.md },

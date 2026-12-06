@@ -72,13 +72,15 @@ import { GrowBar, Pulse } from '../../../components/motion.tsx';
 import { BallByBall, ChaseInsights, Partnerships, RunRace } from '../../../components/MatchCharts.tsx';
 import { Columns, Page, useLayout } from '../../../components/layout.tsx';
 import { Crease, liveTint, NextBall, RecentOvers, RecentStrip, Scoreboard, ThisOver } from '../../../components/LiveScore.tsx';
-import { Flood, GlassButton, ScrollEdgeBar } from '../../../components/Glass.tsx';
+import { AFTER_FLOOD, Flood, GlassButton, ScrollEdgeBar, useFloodEdge, FloodZone } from '../../../components/Glass.tsx';
 import { Banner, bounceInfo, Pad, SyncBadge, UndoBar, type Armed } from '../../../components/LivePad.tsx';
 import { BreakHero, MilestoneBurst, OverSummary, ResultView, WicketHit, type OverDone } from '../../../components/LiveMoments.tsx';
 import type { BallEvent, Extra, InningsEvent, Match, WicketKind } from '../../../engine/types.ts';
 import { newId, useMatch, useMatches } from '../../../store/matches.tsx';
 import { useMatchFiles } from '../../../store/useMatchFiles.ts';
-import { colors, font, space, type, ink, edge } from '../../../theme.ts';
+import { colors, font, radius, space, type, ink, edge } from '../../../theme.ts';
+import { SeamDivider } from '../../../components/cricket.tsx';
+import { StumpsScreen } from '../../../components/ErrorBoundary.tsx';
 
 
 const rate = (runs: number, balls: number) => (balls ? ((runs * 6) / balls).toFixed(2) : '0.00');
@@ -337,11 +339,13 @@ function MatchMenu({
         )}
 
         {canDelete && (
-          <>
+          // Kept apart from ending the innings, at the very foot, so neither red button is hit for the other.
+          <View style={styles.deleteZone}>
+            <SeamDivider color={ink(0.14)} />
             <Text style={styles.sheetLabel}>Called off</Text>
             <Text style={styles.editNote}>Won’t count in anyone’s numbers.</Text>
-            <Button variant="ghost" label="Delete this match" icon="trash-outline" onPress={onDelete} />
-          </>
+            <Button variant="danger" label="Delete this match" icon="trash-outline" onPress={onDelete} />
+          </View>
         )}
       </ScrollView>
     </Sheet>
@@ -839,6 +843,22 @@ function momentFor(match: Match, s: InningsState, e: InningsEvent): Omit<Moment,
 type OversSnapshot = Pick<Match, 'rules' | 'interruptions' | 'originalOvers' | 'revisedTarget' | 'dlsG'>;
 
 /** A question asked before something that can't be taken back, on a sheet of its own above everything else. */
+/** One row of an options sheet, the same as the scorecard's. */
+function MenuRow({ icon, title, sub, onPress, danger }: { icon: IconName; title: string; sub: string; onPress: () => void; danger?: boolean }) {
+  return (
+    <PressableScale scaleTo={0.98} accessibilityLabel={title} onPress={onPress} style={styles.menuRow}>
+      <View style={[styles.menuIcon, danger && { backgroundColor: colors.dangerDim }]}>
+        <Icon name={icon} size={20} color={danger ? colors.danger : colors.accentInk} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[styles.menuTitle, danger && { color: colors.danger }]}>{title}</Text>
+        <Text style={styles.menuSub}>{sub}</Text>
+      </View>
+      <Icon name="chevron-forward" size={16} color={colors.faint} />
+    </PressableScale>
+  );
+}
+
 type Ask = { title: string; body: string; label: string; icon: IconName; danger?: boolean; run: () => void };
 
 function ConfirmSheet({ ask, onClose }: { ask: Ask | null; onClose: () => void }) {
@@ -913,6 +933,7 @@ export default function LiveMatch() {
   const { prefs } = usePrefs();
   const { matches, deleteMatch } = useMatches();
   const insets = useSafeAreaInsets();
+  const edge = useFloodEdge(insets.top + 520);
   const layout = useLayout();
   const [openers, setOpeners] = useState<string[]>([]);
   const [wicketFor, setWicketFor] = useState<Armed | undefined>(undefined);
@@ -922,6 +943,9 @@ export default function LiveMatch() {
   const [editing, setEditing] = useState<BallView | null>(null);
   const [fixingOver, setFixingOver] = useState<{ innings: number; over: number } | null>(null);
   const [menu, setMenu] = useState(false);
+  // A finished match: its own short menu (change the result, export, delete) and a choice of how to share it.
+  const [resultMenu, setResultMenu] = useState(false);
+  const [shareChoice, setShareChoice] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [lateFor, setLateFor] = useState<string | null>(null);
   // Only for this visit: the overs before each change of them, for Undo.
@@ -947,10 +971,19 @@ export default function LiveMatch() {
   const scrollY = useRef(new Animated.Value(0)).current;
 
   if (!match) {
+    if (ready)
+      return (
+        <StumpsScreen
+          kicker="Match not found"
+          title="That match isn’t on the scorecard"
+          body="It may have been deleted. Your other matches are all still here."
+          action="Go home"
+          onAction={() => router.replace('/')}
+        />
+      );
     return (
-      <Screen style={{ alignItems: 'center', justifyContent: 'center', gap: space.lg, padding: space.xl }}>
-        <Text style={{ color: colors.muted, ...font.medium }}>{ready ? 'Match not found' : 'Loading…'}</Text>
-        {ready && <Button variant="ghost" label="Back to home" icon="home-outline" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />}
+      <Screen style={{ alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
+        <Text style={{ color: colors.muted, ...font.medium }}>Loading…</Text>
       </Screen>
     );
   }
@@ -1042,6 +1075,7 @@ export default function LiveMatch() {
   /** Ask first, on a sheet of its own: anything open closes so the question is never hidden behind it. */
   const confirm = (a: Ask) => {
     setMenu(false);
+    setResultMenu(false);
     setEditing(null);
     setFixingOver(null);
     setAsk(a);
@@ -1090,6 +1124,22 @@ export default function LiveMatch() {
     toast.show(`${name} added`, 'success');
   };
 
+  /** The same question the scorecard asks: which match, and what goes with it. */
+  const askDelete = () =>
+    confirm({
+      title: 'Delete this match?',
+      body: `${match.teams[0].name} v ${match.teams[1].name}, ${new Date(match.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}${
+        state.result ? ` · ${state.result}` : ''
+      }. Its runs and wickets leave everyone’s stats and the record book${clubUser ? ', for everyone in the club' : ''}. This can’t be undone.`,
+      label: clubUser ? 'Delete it for everyone' : 'Delete the match',
+      icon: 'trash-outline',
+      danger: true,
+      run: () => {
+        router.replace('/');
+        deleteMatch(match.id);
+      },
+    });
+
   const shareScore = async () => {
     const how = await shareText(scoreLine(state));
     if (how === 'copied') toast.show('Score copied: paste it in the group', 'success');
@@ -1134,16 +1184,12 @@ export default function LiveMatch() {
           canScore,
           isScorer: access.score,
           celebrate: prefs.celebrate,
-          canChange: canChangeResult(match, access) && !lock,
           onConfirm: () => {
             saveMatch({ ...match, confirmed: true });
             setOversBefore([]);
             toast.show('Result confirmed', 'success');
           },
           onSuperOver: () => saveMatch(startSuperOver(match)),
-          onChange: () => setCallingResult(true),
-          onShare: () => setSharing(true),
-          onExport: () => setExporting([match]),
         }}
       />
     );
@@ -1151,7 +1197,6 @@ export default function LiveMatch() {
     const pool = s.battingTeam.players.map((p) => p.id).filter((p) => !openers.includes(p));
     body = (
       <>
-        {!layout.wide && breakCard}
         {openers.length > 0 && (
           <View style={styles.openersPicked}>
             <Chip icon="close" label={`Striker: ${playerName(match, openers[0])}`} selected onPress={() => setOpeners([])} />
@@ -1235,7 +1280,6 @@ export default function LiveMatch() {
   if (!state.result && !canScore) {
     body = (
       <>
-        {!layout.wide && breakCard}
         {access.loading ? (
           <Text style={styles.quiet}>Loading…</Text>
         ) : lock ? (
@@ -1248,12 +1292,21 @@ export default function LiveMatch() {
             </View>
             <Text style={styles.editNote}>One scorer at a time, so no ball goes missing. Take over only if {lock.name} has stopped scoring.</Text>
             <Button
+              variant="ghost"
               label="Take over"
               icon="hand-right-outline"
-              onPress={() => {
-                commit(match);
-                toast.show('You’re scoring this match now', 'success');
-              }}
+              onPress={() =>
+                confirm({
+                  title: `Take over from ${lock.name}?`,
+                  body: 'They’ll stop scoring, and this phone carries on from the last ball.',
+                  label: 'Take over',
+                  icon: 'hand-right-outline',
+                  run: () => {
+                    commit(match);
+                    toast.show('You’re scoring this match now', 'success');
+                  },
+                })
+              }
             />
           </Card>
         ) : (
@@ -1262,7 +1315,7 @@ export default function LiveMatch() {
               {live && <Pulse color={colors.danger} size={8} />}
               <View style={{ flex: 1 }}>
                 <Text style={styles.watchTitle}>{live ? 'Watching live' : 'Waiting for the next ball'}</Text>
-                <Text style={styles.editNote}>{live ? 'Live, ball by ball.' : 'The next ball will appear here as soon as it is scored.'}</Text>
+                {!live && <Text style={styles.editNote}>The next ball will appear here as soon as it is scored.</Text>}
               </View>
             </View>
             {access.why && <Text style={styles.editNote}>{access.why}</Text>}
@@ -1361,21 +1414,7 @@ export default function LiveMatch() {
           }
           push({ type: 'endInnings' });
         }}
-        onDelete={() =>
-          confirm({
-            title: 'Delete this match?',
-            body: clubUser
-              ? 'Gone for everyone. Can’t be undone.'
-              : 'Gone from this phone. Can’t be undone.',
-            label: clubUser ? 'Delete it for everyone' : 'Delete this match',
-            icon: 'trash-outline',
-            danger: true,
-            run: () => {
-              deleteMatch(match.id);
-              router.replace('/');
-            },
-          })
-        }
+        onDelete={askDelete}
         onMovePlayer={(playerId) => {
           const moved = movePlayer(match, playerId);
           if (typeof moved === 'string') {
@@ -1429,6 +1468,69 @@ export default function LiveMatch() {
         }}
       />
       {state.result && <ShareCardSheet match={match} all={matches} visible={sharing} onClose={() => setSharing(false)} notify={toast.show} />}
+      <Sheet visible={shareChoice} onClose={() => setShareChoice(false)} title="Share result">
+        <View style={{ gap: space.sm, paddingBottom: space.md }}>
+          <MenuRow
+            icon="image-outline"
+            title="Result picture"
+            sub="A card with the scores and the Man of the Match."
+            onPress={() => {
+              setShareChoice(false);
+              setSharing(true);
+            }}
+          />
+          <MenuRow
+            icon="document-text-outline"
+            title="Score as text"
+            sub="One line to paste in the group."
+            onPress={() => {
+              setShareChoice(false);
+              void shareScore();
+            }}
+          />
+        </View>
+      </Sheet>
+      <Sheet visible={resultMenu} onClose={() => setResultMenu(false)} title="Match options">
+        <View style={{ gap: space.sm, paddingBottom: space.md }}>
+          {access.admin && (
+            <MenuRow
+              icon="create-outline"
+              title="Edit scorecard"
+              sub="Fix a ball, an over, a bowler or a name."
+              onPress={() => {
+                setResultMenu(false);
+                router.push({ pathname: '/match/[id]/scorecard', params: { id: match.id, edit: '1' } });
+              }}
+            />
+          )}
+          {canChangeResult(match, access) && !lock && (
+            <MenuRow
+              icon="flag-outline"
+              title="Change the result"
+              sub="Call it on the score, a draw or a forfeit."
+              onPress={() => {
+                setResultMenu(false);
+                setCallingResult(true);
+              }}
+            />
+          )}
+          <MenuRow
+            icon="download-outline"
+            title="Export match"
+            sub="A PDF scorecard, or a match file."
+            onPress={() => {
+              setResultMenu(false);
+              setExporting([match]);
+            }}
+          />
+          {access.admin && (
+            <>
+              <SeamDivider color={ink(0.14)} style={{ marginVertical: space.xs }} />
+              <MenuRow icon="trash-outline" danger title="Delete this match" sub="Removes its runs and wickets from the stats." onPress={askDelete} />
+            </>
+          )}
+        </View>
+      </Sheet>
       <ResultSheet
         match={match}
         visible={callingResult}
@@ -1466,11 +1568,17 @@ export default function LiveMatch() {
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const openScorecard = () => router.push({ pathname: '/match/[id]/scorecard', params: { id: match.id } });
+  // Finished, there's a picture to share as well as the score, so Share asks which; live, it shares the score.
+  const shareLabel = state.result ? 'Share result' : 'Share score';
+  const onShare = state.result ? () => setShareChoice(true) : () => void shareScore();
+  // The options: live, the scorer's tools; finished, change the result, export or delete.
+  const hasOptions = state.result ? true : canScore;
+  const openOptions = () => (state.result ? setResultMenu(true) : setMenu(true));
   const actions = (
     <View style={{ flexDirection: 'row', gap: space.sm }}>
-      <IconButton icon="share-outline" label="Share score" onPress={() => void shareScore()} />
+      <IconButton icon="share-outline" label={shareLabel} onPress={onShare} />
       <IconButton icon="stats-chart" label="Scorecard" onPress={openScorecard} />
-      {!state.result && canScore && <IconButton icon="ellipsis-horizontal" label="Match options" onPress={() => setMenu(true)} />}
+      {hasOptions && <IconButton icon="ellipsis-horizontal" label="Match options" onPress={openOptions} />}
     </View>
   );
   const scoreboard = !(freshChase && s.status === 'openers') && !state.result ? <Scoreboard match={match} s={s} index={index} big={layout.wide} /> : null;
@@ -1530,9 +1638,9 @@ export default function LiveMatch() {
     const pickingNext = s.status === 'batter' || s.status === 'bowler';
     const glassActions = (
       <View style={{ flexDirection: 'row', gap: space.sm }}>
-        <GlassButton icon="share-outline" label="Share score" onPress={() => void shareScore()} />
+        <GlassButton icon="share-outline" label={shareLabel} onPress={onShare} />
         <GlassButton icon="stats-chart" label="Scorecard" onPress={openScorecard} />
-        {!state.result && canScore && <GlassButton icon="ellipsis-horizontal" label="Match options" onPress={() => setMenu(true)} />}
+        {hasOptions && <GlassButton icon="ellipsis-horizontal" label="Match options" onPress={openOptions} />}
       </View>
     );
     const header = (
@@ -1564,11 +1672,18 @@ export default function LiveMatch() {
         {flooded ? glassActions : actions}
       </View>
     );
-    const content = (
+    // What sits straight on the flood (the score, or the break's target), apart from what sits on the page under it,
+    // so the flood can be measured to end just below the first.
+    const onColour = (
       <>
         {/* While scoring, Undo sits above the pad; between balls' screens (openers, bowler, result) it's up here. */}
         {!live && undoBarAs({ onTint: flooded })}
         {phoneScoreboard}
+        {breakCard}
+      </>
+    );
+    const onPage = (
+      <>
         {pickingNext && body}
         {phoneCrease}
         {/* Scoring: the over sits right above the pad, under the thumb. Watching: it's here. */}
@@ -1590,9 +1705,12 @@ export default function LiveMatch() {
               scrollEventThrottle={16}
               onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: Platform.OS !== 'web' })}
             >
-              <Flood motif="kolam" tint={liveTint(s.battingTeam.name, s.bowlingTeam.name)} height={insets.top + 520} />
-              {header}
-              <View style={{ paddingHorizontal: space.lg, paddingTop: space.xs, gap: space.md }}>{content}</View>
+              <Flood motif="field" tint={liveTint(s.battingTeam.name, s.bowlingTeam.name)} height={edge.height} fade={edge.fade} />
+              <FloodZone tint={liveTint(s.battingTeam.name, s.bowlingTeam.name)} onLayout={edge.onLayout}>
+                {header}
+                <View style={{ paddingHorizontal: space.lg, paddingTop: space.xs, gap: space.md }}>{onColour}</View>
+              </FloodZone>
+              <View style={{ paddingHorizontal: space.lg, gap: space.md, marginTop: AFTER_FLOOD }}>{onPage}</View>
             </Animated.ScrollView>
             <ScrollEdgeBar
               y={scrollY}
@@ -1611,7 +1729,10 @@ export default function LiveMatch() {
         ) : (
           <>
             {header}
-            <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md, paddingBottom: space.xl }}>{content}</ScrollView>
+            <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md, paddingBottom: space.xl }}>
+              {onColour}
+              {onPage}
+            </ScrollView>
           </>
         )}
 
@@ -1944,6 +2065,11 @@ const styles = StyleSheet.create({
   dlsStrong: { color: colors.accentInk, ...font.heavy },
   dlsNow: { color: colors.text, fontSize: 17, ...font.semibold },
   editNote: { color: colors.muted, fontSize: 13, ...font.regular, lineHeight: 19 },
+  deleteZone: { gap: space.sm, marginTop: space.xl },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, minHeight: 56, borderRadius: radius.lg, backgroundColor: colors.surfaceHi },
+  menuIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentDim },
+  menuTitle: { color: colors.text, fontSize: 17, ...font.semibold },
+  menuSub: { color: colors.muted, fontSize: 13, ...font.regular },
   input: {
     color: colors.text,
     fontSize: 17,

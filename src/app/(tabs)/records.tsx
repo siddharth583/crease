@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlayerAvatar } from '../../components/Avatar.tsx';
 import { BallChip, BigTitle, Card, Chip, FadeIn, inYear, matchYears, MetaPill, PressableScale, Screen, Sheet, StatRow, useToast } from '../../components/ui.tsx';
 import { Rise, Tug } from '../../components/motion.tsx';
-import { Flood, Glass, ScrollEdgeBar } from '../../components/Glass.tsx';
+import { AFTER_FLOOD, Flood, Glass, ScrollEdgeBar, useFloodEdge, FloodZone, HeroCard } from '../../components/Glass.tsx';
 import { FaceOff } from '../../components/FaceOff.tsx';
 import { CategoryTabs } from '../../components/HonoursBoard.tsx';
 import { StatsNav } from '../../components/StatsNav.tsx';
@@ -18,12 +18,14 @@ import { useMatches } from '../../store/matches.tsx';
 import { useMatchFiles } from '../../store/useMatchFiles.ts';
 import { useSquad } from '../../store/squad.ts';
 import { plural } from '../../engine/text.ts';
-import { colors, font, radius, space, type, FIELD, pairTint } from '../../theme.ts';
+import { colors, font, radius, space, type, FIELD } from '../../theme.ts';
 
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const openPlayer = (key: string) => () => router.push({ pathname: '/player/[key]', params: { key } });
 /** A side's short tag: its last word, first three letters (Copan Royals: ROY). */
 const short = (n: string) => (n.trim().split(/\s+/).pop() ?? n).slice(0, 3).toUpperCase();
+/** Apple's system fill: the quiet grey for the bars that aren't the record. */
+const SYS_FILL = 'rgba(120,120,128,0.2)';
 const openMatch = (id: string) => () => router.push({ pathname: '/match/[id]/scorecard', params: { id } });
 
 
@@ -122,7 +124,7 @@ function Tile({ def, tall, style }: { def: Def; tall?: boolean; style?: object }
     >
       <View style={styles.tileHead}>
         <Icon name={def.icon} size={15} color={colors.gold} style={{ marginTop: 1 }} />
-        <Text style={styles.tileLabel} numberOfLines={2}>
+        <Text style={[styles.tileLabel, tall && { color: colors.gold }]} numberOfLines={2}>
           {name}
         </Text>
       </View>
@@ -130,19 +132,19 @@ function Tile({ def, tall, style }: { def: Def; tall?: boolean; style?: object }
         {first.display}
         {first.unit ? <Text style={styles.tileUnit}>{first.unit}</Text> : null}
       </Text>
-      <Text style={styles.tileName} numberOfLines={tall ? 2 : 1}>
+      <Text style={[styles.tileName, !tall && { marginTop: 'auto' }]} numberOfLines={tall ? 2 : 1}>
         {first.title}
       </Text>
-      {tall && (
-        <Text style={styles.tileFoot} numberOfLines={2}>
-          {first.sub}
-        </Text>
-      )}
       {bars && (
-        <View style={styles.spark} accessibilityLabel={`The top ${top.length} against the record`}>
-          {top.map((x, i) => (
-            <View key={i} style={[styles.sparkBar, { height: `${Math.max(8, (x.value / first.value) * 100)}%`, opacity: i === 0 ? 1 : 0.4 }]} />
-          ))}
+        <View style={styles.chart} accessibilityLabel={`The top ${top.length} against the record`}>
+          <View style={styles.spark}>
+            {top.map((x, i) => (
+              <View key={i} style={styles.sparkCol}>
+                <View style={[styles.sparkBar, { height: `${Math.max(6, (x.value / first.value) * 100)}%`, backgroundColor: i === 0 ? colors.gold : SYS_FILL }]} />
+              </View>
+            ))}
+          </View>
+          <View style={styles.sparkBase} />
         </View>
       )}
     </PressableScale>
@@ -167,7 +169,7 @@ function Bento({ defs }: { defs: Def[] }) {
       </View>
       {d && (
         <View style={styles.bentoRow}>
-          <Tile def={d} style={{ flex: 1 }} />
+          <Tile def={d} style={{ flex: 1.2 }} />
           {e ? <Tile def={e} style={{ flex: 1 }} /> : <View style={{ flex: 1 }} />}
         </View>
       )}
@@ -219,9 +221,8 @@ function Season({ s, year, wide }: { s: ReturnType<typeof records>['summary']; y
           runs · {rate.toFixed(2)} an over · {perMatch} a match
         </Text>
       </View>
-      <Glass tone="onColor" style={styles.seasonGlass}>
+      <HeroCard style={styles.seasonGlass}>
         <StatRow
-          onTint
           size={26}
           items={[
             { value: String(s.wickets), label: 'Wickets' },
@@ -229,7 +230,7 @@ function Season({ s, year, wide }: { s: ReturnType<typeof records>['summary']; y
             { value: String(s.fours), label: 'Fours' },
           ]}
         />
-      </Glass>
+      </HeroCard>
       <View style={[styles.pills, { marginTop: -space.sm }]}>
         <MetaPill onTint icon="ribbon" label={s.fifties === 1 ? '1 fifty' : `${s.fifties} fifties`} />
         <MetaPill onTint icon="egg-outline" label={s.ducks === 1 ? '1 duck' : `${s.ducks} ducks`} />
@@ -248,6 +249,7 @@ const TABS: { value: Tab; label: string; icon: IconName; mci?: 'cricket' | 'base
 
 export default function Records() {
   const insets = useSafeAreaInsets();
+  const flood = useFloodEdge(insets.top + 700);
   const { matches: everyMatch } = useMatches();
   const { squad } = useSquad();
   const years = useMemo(() => matchYears(everyMatch), [everyMatch]);
@@ -272,7 +274,7 @@ export default function Records() {
   const toast = useToast();
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const { exportRecordBook, importFile } = useMatchFiles(toast.show);
+  const { exportRecordBook } = useMatchFiles(toast.show);
   const layout = useLayout();
   const { wide } = layout;
   // A tablet or laptop: the page at its reading width.
@@ -372,26 +374,15 @@ export default function Records() {
         <View style={wide ? { width: 420 } : { flex: 1, minWidth: 0 }}>
           <StatsNav onTint />
         </View>
-      </View>
-      <BigTitle onTint title="Record book" sub={standing} />
-      <Season s={r.summary} year={year} wide={wide} />
-      <View style={styles.actions}>
-        <PressableScale
-          accessibilityLabel="Export the record book"
-          disabled={!matches.length || saving}
-          onPress={() => setExporting(true)}
-          wrapStyle={{ flex: 1 }}
-          style={styles.heroGo}
-        >
-          <Icon name="share-outline" size={18} color="#000000" />
-          <Text style={styles.heroGoText}>{saving ? 'Exporting…' : 'Export record book'}</Text>
-        </PressableScale>
-        <PressableScale accessibilityLabel="Import a record book or match file" scaleTo={0.9} onPress={() => importFile('The record book is up to date.')}>
-          <Glass tone="onColor" style={styles.roundGlass}>
-            <Icon name="download-outline" size={22} color="#FFFFFF" />
+        {/* Export is occasional, so it is a small share button up here, not the hero's main action. */}
+        <PressableScale accessibilityLabel={saving ? 'Exporting the record book' : 'Export the record book'} disabled={!matches.length || saving} scaleTo={0.9} onPress={() => setExporting(true)}>
+          <Glass tone="onColor" style={styles.barGlass}>
+            <Icon name="share-outline" size={20} color="#FFFFFF" />
           </Glass>
         </PressableScale>
       </View>
+      <BigTitle onTint title="Record book" sub={standing} />
+      <Season s={r.summary} year={year} wide={wide} />
     </View>
   );
 
@@ -466,7 +457,7 @@ export default function Records() {
                     ))}
                 </View>
               </Card>
-              <LinearGradient colors={pairTint(ta, tb)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.7 }} style={styles.h2hHero}>
+              <LinearGradient colors={FIELD} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.7 }} style={styles.h2hHero}>
                 <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.28)']} style={StyleSheet.absoluteFill} />
                 <View style={styles.h2h}>
                   <View style={styles.h2hSide}>
@@ -582,10 +573,11 @@ export default function Records() {
         scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: Platform.OS !== 'web' })}
       >
-        <Flood motif="leheriya" tint={FIELD} height={insets.top + (wide ? 760 : 840)} />
-        {head}
-                <View style={{ paddingTop: yearChips ? space.lg : 0 }}>{yearChips}</View>
-        <View style={styles.tabs} onLayout={(e) => setTabsY(e.nativeEvent.layout.y)}>
+        <Flood motif="records" tint={FIELD} height={flood.height} fade={flood.fade} />
+        {/* The head sits on the colour; measured, so the flood fades out just under it and the seasons and tabs start on the page. */}
+        <FloodZone tint={FIELD} onLayout={flood.onLayout}>{head}</FloodZone>
+        {yearChips && <View style={{ marginTop: AFTER_FLOOD }}>{yearChips}</View>}
+        <View style={[styles.tabs, !yearChips && { paddingTop: 0, marginTop: AFTER_FLOOD }]} onLayout={(e) => setTabsY(e.nativeEvent.layout.y)}>
           <View style={wide ? { maxWidth: 560 } : null}>{tabs}</View>
         </View>
         <FadeIn key={`${tab}-${year}`}>{body}</FadeIn>
@@ -644,6 +636,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   heroGo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 56, borderRadius: radius.pill, backgroundColor: '#FFFFFF', boxShadow: '0px 10px 30px rgba(0,0,0,0.25)' },
   heroGoText: { color: '#000000', ...font.semibold, fontSize: 17 },
+  barGlass: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   roundGlass: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   chipScroll: { marginHorizontal: -space.lg, flexGrow: 0 },
   chipRow: { gap: space.sm, paddingHorizontal: space.lg, paddingVertical: 4 },
@@ -655,16 +648,18 @@ const styles = StyleSheet.create({
   bentoRow: { flexDirection: 'row', gap: space.sm },
   bentoCol: { flex: 1, gap: space.sm },
   tile: { flex: 1, backgroundColor: colors.surface, borderRadius: 24, padding: space.lg, gap: 4 },
-  tileTall: { minHeight: 236, backgroundColor: colors.goldDim },
+  tileTall: { minHeight: 236 },
   tileHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   tileLabel: { flex: 1, color: colors.muted, fontSize: 13, ...font.semibold },
   tileHuge: { color: colors.text, fontSize: 56, lineHeight: 62, ...font.heavy, letterSpacing: -2.2, ...type.num, marginTop: 4 },
   tileBig: { color: colors.text, fontSize: 34, lineHeight: 40, ...font.heavy, letterSpacing: -1.2, ...type.num },
   tileUnit: { color: colors.faint, fontSize: 15, ...font.semibold, letterSpacing: 0 },
   tileName: { color: colors.text, fontSize: 15, ...font.semibold },
-  tileFoot: { color: colors.faint, fontSize: 13, ...font.medium },
-  spark: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'flex-end', gap: 4, marginTop: space.md },
-  sparkBar: { flex: 1, borderRadius: 3, backgroundColor: colors.gold },
+  chart: { flex: 1, marginTop: space.md },
+  spark: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
+  sparkCol: { flex: 1, height: '100%', justifyContent: 'flex-end', alignItems: 'center' },
+  sparkBar: { width: '100%', borderTopLeftRadius: 6, borderTopRightRadius: 6, borderBottomLeftRadius: 1, borderBottomRightRadius: 1 },
+  sparkBase: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
 
   boardHead: { color: colors.text, fontSize: 22, lineHeight: 28, ...font.heavy, letterSpacing: -0.5, marginBottom: space.md, paddingHorizontal: 2 },
   boardHeadSub: { color: colors.faint },

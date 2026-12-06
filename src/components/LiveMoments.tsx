@@ -251,12 +251,8 @@ export type ResultActions = {
   canScore: boolean;
   isScorer: boolean;
   celebrate: boolean;
-  canChange: boolean;
   onConfirm: () => void;
   onSuperOver: () => void;
-  onChange: () => void;
-  onShare: () => void;
-  onExport: () => void;
 };
 
 /** The full-time screen: the winner as a hero, both scores as a scoreboard, Man of the Match as a brass plaque. */
@@ -266,6 +262,8 @@ export function ResultView({ match, state, matches, a }: { match: Match; state: 
   const potm = playerOfTheMatch(match);
   const series = match.series ? seriesState(matches.filter((x) => x.series?.id === match.series!.id)) : null;
   const pending = match.confirmed === false;
+  // A tie can go to a super over: then that is the main button and a rematch steps back.
+  const superOver = state.result === 'Match tied' && match.innings.length < 4 && a.canScore;
   return (
     <FadeIn>
       {/* A result waits for the scorer's yes: a wrong tap on the last ball can still be undone until then. */}
@@ -358,19 +356,19 @@ export function ResultView({ match, state, matches, a }: { match: Match; state: 
         </PressableScale>
       )}
 
+      {/* One clear next step. Sharing, the scorecard, export and changing the result live in the header. */}
       <View style={{ gap: space.sm, marginTop: space.lg }}>
-        {state.result === 'Match tied' && match.innings.length < 4 && a.canScore && <Button label="Play a super over" icon="flash" onPress={a.onSuperOver} />}
+        {superOver && <Button label="Play a super over" icon="flash" onPress={a.onSuperOver} />}
         {!a.isScorer ? null : series?.next ? (
-          <Button label={series.next > series.of ? `Next: match ${series.next}` : `Next: match ${series.next} of ${series.of}`} icon="play-forward" onPress={() => router.push({ pathname: '/new', params: { rematch: match.id, series: 'next' } })} />
+          <Button
+            variant={superOver ? 'ghost' : 'primary'}
+            label={series.next > series.of ? `Next: match ${series.next}` : `Next: match ${series.next} of ${series.of}`}
+            icon="play-forward"
+            onPress={() => router.push({ pathname: '/new', params: { rematch: match.id, series: 'next' } })}
+          />
         ) : (
-          <Button label="Rematch" icon="repeat" onPress={() => router.push({ pathname: '/new', params: { rematch: match.id } })} />
+          <Button variant={superOver ? 'ghost' : 'primary'} label="Rematch" icon="repeat" onPress={() => router.push({ pathname: '/new', params: { rematch: match.id } })} />
         )}
-        <Button label="Share result picture" icon="image-outline" variant="ghost" onPress={a.onShare} />
-        <Button variant="ghost" label="Full scorecard" icon="list" onPress={() => router.push({ pathname: '/match/[id]/scorecard', params: { id: match.id } })} />
-        {a.canChange && <Button variant="ghost" label="Change the result" icon="create-outline" onPress={a.onChange} />}
-        {series && <Button variant="ghost" label="Series table" icon="trophy-outline" onPress={() => router.push({ pathname: '/series/[id]', params: { id: series.id } })} />}
-        <Button variant="ghost" label="Export match" icon="download-outline" onPress={a.onExport} />
-        <Text style={m.hint}>A PDF scorecard, or a match file.</Text>
       </View>
     </FadeIn>
   );
@@ -446,5 +444,4 @@ const m = StyleSheet.create({
   plaqueLine: { ...font.semibold, fontSize: 15, color: hero.muted, ...type.num },
   seriesLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: colors.surface, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.lg, height: 46, ...edge },
   seriesText: { flex: 1, ...font.bold, fontSize: 15, color: colors.text },
-  hint: { color: colors.faint, fontSize: 12, ...font.regular, textAlign: 'center' },
 });

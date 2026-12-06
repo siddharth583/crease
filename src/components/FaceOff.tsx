@@ -9,11 +9,41 @@ import { PressableScale } from './ui.tsx';
 
 const openRivalry = (m: Matchup) => () => router.push({ pathname: '/rivalry', params: { bat: m.batterKey, bowl: m.bowlerKey } });
 
-/** The VS medallion between the two players: a small brass coin. */
+/**
+ * The VS medallion between the two players: a small struck coin. Solid, so no pattern shows through it, with a rim and
+ * a fine inner ring. After dark it's antique gold on a deep warm black (the bright gold of the light theme glares on a
+ * dark hero); by day, the gold on a pale cream.
+ */
 export function VsCoin({ size = 28 }: { size?: number }) {
+  const rim = isDay ? colors.gold : '#C9A45C';
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldDim, borderWidth: 1.5, borderColor: colors.gold }}>
-      <Text style={{ ...font.posterBlack, fontSize: size * 0.4, color: isDay ? colors.gold : hero.gold }}>VS</Text>
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: isDay ? '#FFF6E0' : '#1E1709',
+        borderWidth: size > 40 ? 2 : 1.5,
+        borderColor: rim,
+        boxShadow: isDay ? '0px 2px 6px rgba(0,0,0,0.12)' : '0px 2px 10px rgba(0,0,0,0.5)',
+      }}
+    >
+      <View
+        style={{
+          position: 'absolute',
+          top: size * 0.1,
+          left: size * 0.1,
+          right: size * 0.1,
+          bottom: size * 0.1,
+          borderRadius: size,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: rim,
+          opacity: 0.55,
+        }}
+      />
+      <Text style={{ ...font.posterBlack, fontSize: size * 0.38, color: isDay ? colors.gold : '#E8CB8A' }}>VS</Text>
     </View>
   );
 }

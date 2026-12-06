@@ -12,8 +12,9 @@ in Apple's system font and colours, in light or dark.
 
 ## Rules
 
-1. **Flood, not box.** A page about a match, team, player or series opens on a full-bleed gradient in that side's
-   colours (`Flood` in `src/components/Glass.tsx`). It runs under the status bar and fades into the page. Everything on
+1. **Flood, not box.** Every page opens on a full-bleed gradient (`Flood` in `src/components/Glass.tsx`). It is the
+   app's own pitch green (`FIELD`) everywhere, except the team page and player pages (and Me), which wear their side's
+   colours (`sideTint`). Matches, series, home and stats never take team colours, and cards carry no team wash. It runs under the status bar and fades into the page. Everything on
    it is white: the title, the pills, the crests in glass discs. The first hero sits straight on the flood (no card).
    The colour comes from `ownTeamTheme(name)?.accent`, and a match's two sides make a two-stop gradient (see `pairTint`
    in `src/app/(tabs)/index.tsx`). Without a team colour, use the pitch green `['#2E9E4F', '#0B5A2A']`.
@@ -79,21 +80,30 @@ Sources: Apple HIG › Color and › Dark Mode; the 60-30-10 rule; "tinted neutr
   a jewelled crown. Concept sheets and source SVGs are in `design/logos/` (made with the logo-design skill; tested at
   16, 32 and 64 px on light and dark).
 
-## Indian patterns
+## Cricket patterns
 
-`Motif` in `src/components/Motif.tsx`. Each place has its own pattern, felt rather than seen:
+`Motif` in `src/components/Motif.tsx`. Guilloché, the woven engraving of a banknote or a certificate, made for each place: dozens of fine curves laid a step out of phase so they weave into bands and rosettes, around a cricket emblem drawn in heavier line. It is anchored top right and dissolves away through a radial mask. Never small repeated icons, never a bare silhouette.
 
-| Place | Pattern |
+| Place | Wallpaper (`Motif`: a repeat in the kit papers' language, full at the top, gone by 80% down) |
 | --- | --- |
-| Home | jaali (Mughal lattice) |
-| Stats: players, records, compare, rivalry | leheriya (Rajasthani waves) |
-| Teams, awards, gold honour tiles | ajrakh (Kutch block-print star) |
-| Player, Me | bandhani (tie-dye dots) |
-| The match: toss, new, live, scorecard, error screens | kolam (threshold loops) |
-| Series | buta (paisley) |
+| Home, the share poster | seam: an argyle, the ball in each lit diamond, stumps where diamonds meet, a dashed overcheck |
+| Every patterned page | its pattern also carries on faintly under the whole page (no fade, ~5% in the flood's hue), set by the page's Flood through Screen; kit pages use the kit wallpaper instead |
+| Stats: Players tab | players: a big harlequin of double-keyed diamonds, every other lit; a batter's helmet and a shield with bat and ball, stars where they meet |
+| Stats: Records tab | records: an honours board: tall arched panels, a star in a laurel at each crown, ruled name lines, a ribbon; half-dropped columns |
+| (spare) | wagon: scorer's chart paper: a graph grid keyed every 64, with a manhattan, a donut, a wagon wheel's fan and a run worm in its squares |
+| Head to head: compare, rivalry | duel: chevron bands, crossed bats and interlocked rings trading places row by row |
+| Teams | stumps: shields with the stumps in them on a half drop, small ball shields, double pinstripes |
+| The team page | the side's own crest, huge, cropped off the top right, blended into its colour (`Flood crest`); a side with a kit wears its wallpaper instead |
+| Kit sides (team, player, Me, Teams cards) | heritage-shirt wallpaper in antique gold `#C9A45C` on the kit base (`Kit.tsx`): Strikers midnight navy with tiles (bolt medallion, ball, stumps under an arch, crossed bats); Royals black-plum with damask (crown in a laurel wreath, acanthus scrolls, fluted columns). Team name in pale gold `#E8CB8A` with a full-width rule-star-rule trim. Below the hero the page keeps the kit (`pageTheme`): headings, highlights and charts in the deep base (navy `#22407F`, plum `#562F78`; pale gold after dark), gold card edges, and the wallpaper faint under the whole page. The team hero shows the captain standing (cut-out, else a gold-ringed photo) with name and role across its foot |
+| Awards, gold award tiles | rays: an ogee lattice, a starred medal in a laurel wreath with ribbon tails in each cell, rosettes where cells meet |
+| Series | trophy: an arcade on a plinth, the cup under one arch and a ribboned medal under the next, stars in the spandrels |
+| Player, Me (sides without a kit) | bat: diagonal bands at a drive's angle, a bat lying in each, balls and stitch diamonds between |
+| The scorecard | scorebook: the scorer's book: ruled lines, ball boxes with the scorer's marks (dot, 4, 6, wide cross, no-ball ring, bye triangle, W), five-bar tallies, a total ruled off twice |
+| The match: toss, new, live, error screens | field: grounds on a half drop (rope, inner ring, pitch, field set), compass stars and balls between |
 
-- `Flood` takes `motif`, at an opacity of about 6% (`WEIGHT` evens out filled patterns against line patterns).
+- `Flood` takes `motif`, at an opacity of about 6%.
 - Patterns go only on floods, gold tiles, the share poster and error screens.
 - Never put a pattern behind body cards or text-heavy areas.
-- Light floods fade into the page through a pastel of their own hue (`tintToward`), never straight into grey (that
-  reads as mud).
+- A flood fades into the page through a light wash of its colours, never straight into grey (that reads as mud). Its
+  edge is measured (`useFloodEdge`): the fade runs behind the hero's foot and finishes in the gap above the page,
+  the same on every page.

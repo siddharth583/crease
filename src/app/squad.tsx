@@ -9,7 +9,7 @@ import { NameSuggestions } from '../components/NameSuggestions.tsx';
 import { Stars } from '../components/Stars.tsx';
 import { CountUp } from '../components/motion.tsx';
 import { RoleIcon, ROLE_NAME } from '../components/TeamsX.tsx';
-import { BigTitle, Button, Card, Chip, FadeIn, IconButton, PressableScale, Screen, SectionLabel, Segmented, ToggleRow, useToast, WideHead } from '../components/ui.tsx';
+import { BigTitle, Button, Card, Chip, FadeIn, IconButton, PressableScale, Screen, SectionLabel, Segmented, Sheet, ToggleRow, useToast, WideHead } from '../components/ui.tsx';
 import { CATEGORIES, CATEGORY_LABEL, categoryOf, linkEmails, overall, ROLE_LABEL, type Category, type SquadPlayer } from '../engine/squad.ts';
 import type { Role } from '../engine/types.ts';
 import { MATCHES_TO_RATE, squadRatings, type PlayerRatings } from '../engine/ratings.ts';
@@ -142,6 +142,7 @@ function PlayerEditor({ p, shown, r, onChange, onRename, onRemove, wide }: RowPr
   const setPhoto = useSetPhoto();
   const toast = useToast();
   const hasPhoto = Boolean(photoFor(photos, p.name));
+  const [photoMenu, setPhotoMenu] = useState(false);
   const choosePhoto = async () => {
     try {
       const photo = await pickPhoto();
@@ -175,16 +176,22 @@ function PlayerEditor({ p, shown, r, onChange, onRename, onRemove, wide }: RowPr
         keyboardType="email-address"
         maxLength={60}
       />
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
-        <View style={{ flex: 1 }}>
-          <Button variant="ghost" icon="camera-outline" label={hasPhoto ? 'Change photo' : 'Set photo'} onPress={() => void choosePhoto()} />
-        </View>
-        {hasPhoto && (
-          <View style={{ flex: 1 }}>
-            <Button variant="ghost" icon="close-outline" label="Remove photo" onPress={() => void setPhoto(p, null).catch(() => toast.show('Couldn’t remove the photo. Try again.', 'error'))} />
+      {/* The photo as on Me: the face with a camera badge; with a photo, the badge offers a new one or none. */}
+      <View style={styles.photoRow}>
+        <PressableScale accessibilityLabel={hasPhoto ? `Change or remove ${p.name}’s photo` : `Add a photo of ${p.name}`} onPress={() => (hasPhoto ? setPhotoMenu(true) : void choosePhoto())} scaleTo={0.94}>
+          <PlayerAvatar name={p.name} size={56} />
+          <View style={styles.photoBadge}>
+            <Icon name="camera" size={13} color="#000000" />
           </View>
-        )}
+        </PressableScale>
+        <Text style={styles.photoHint}>{hasPhoto ? 'Tap the photo to change it' : 'Tap to add a photo'}</Text>
       </View>
+      <Sheet visible={photoMenu} onClose={() => setPhotoMenu(false)} title={`${p.name}’s photo`}>
+        <View style={{ gap: space.sm }}>
+          <Button icon="image-outline" label="Choose a new photo" onPress={() => { setPhotoMenu(false); void choosePhoto(); }} />
+          <Button variant="danger" icon="trash-outline" label="Remove photo" onPress={() => { setPhotoMenu(false); void setPhoto(p, null).catch(() => toast.show('Couldn’t remove the photo. Try again.', 'error')); }} />
+        </View>
+      </Sheet>
       <Segmented value={p.role} onChange={(role) => onChange({ ...p, role, keeper: role === 'wk' ? true : p.keeper })} options={ROLES} />
       <View style={{ gap: space.sm }}>
         <Text style={styles.rateLabel}>Auction category</Text>
@@ -579,6 +586,9 @@ export default function SquadScreen() {
 }
 
 const styles = StyleSheet.create({
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  photoBadge: { position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', boxShadow: '0px 2px 8px rgba(0,0,0,0.2)' },
+  photoHint: { color: colors.muted, fontSize: 15, ...font.regular },
   header: { flexDirection: 'row', paddingHorizontal: space.lg, paddingVertical: space.sm },
   title: { ...font.posterBlack, fontSize: 34, lineHeight: 42, color: colors.text },
   leadWide: { maxWidth: 680 },

@@ -73,6 +73,21 @@ function classify(uri: string): Promise<Kind> {
   });
 }
 
+/** Whether a photo is a true cut-out (its background gone) or still a photo with one; undefined until known. */
+export function usePhotoKind(uri?: string | null): Kind | undefined {
+  const [kind, setKind] = useState<Kind | undefined>(() => (uri ? kinds.get(uri) : undefined));
+  useEffect(() => {
+    if (!uri || Platform.OS !== 'web') return;
+    let live = true;
+    setKind(kinds.get(uri));
+    void classify(uri).then((k) => live && setKind(k));
+    return () => {
+      live = false;
+    };
+  }, [uri]);
+  return kind;
+}
+
 /**
  * A player's photo standing free in a scene, filling its parent, feet at the bottom. A real cut-out keeps its outline
  * with only its foot fading into the grass; a photo that still has its background melts away at the edges, so it reads

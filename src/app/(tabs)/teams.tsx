@@ -6,14 +6,14 @@ import { Fragment, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Animated, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlayerAvatar } from '../../components/Avatar.tsx';
-import { Flood, Glass, ScrollEdgeBar } from '../../components/Glass.tsx';
+import { AFTER_FLOOD, Flood, Glass, ScrollEdgeBar, useFloodEdge, FloodZone, FloodTintProvider } from '../../components/Glass.tsx';
 import { CountUp, Rise, Tug } from '../../components/motion.tsx';
 import { FormChips, RoleIcon, ROLE_NAME, useSquadByName } from '../../components/TeamsX.tsx';
 import { Stars } from '../../components/Stars.tsx';
 import { NameSuggestions } from '../../components/NameSuggestions.tsx';
 import { FormBadge } from '../../components/Ratings.tsx';
 import { Columns, Page, useLayout, widePad } from '../../components/layout.tsx';
-import { BigTitle, Button, Card, Chip, FadeIn, PressableScale, Screen, SectionLabel, Segmented, useToast, WideHead, type IconName } from '../../components/ui.tsx';
+import { BigTitle, Button, Card, Chip, FadeIn, PressableScale, Screen, SectionLabel, Segmented, Sheet, useToast, WideHead, type IconName } from '../../components/ui.tsx';
 import { LINEUP_IMAGE, lineupFileName, lineupHtml } from '../../engine/lineup.ts';
 import { DEFAULT_SQUAD, overall } from '../../engine/squad.ts';
 import {
@@ -37,7 +37,8 @@ import { newId, useMatches } from '../../store/matches.tsx';
 import { saveReportImage } from '../../store/files.ts';
 import { useSquad } from '../../store/squad.ts';
 import { useAccess } from '../../store/sync.tsx';
-import { colors, font, ownTeamTheme, radius, space, type, pairTint, sideTint } from '../../theme.ts';
+import { colors, font, kitOf, ownTeamTheme, radius, space, type, sideTint, FIELD } from '../../theme.ts';
+import { KitWall } from '../../components/Kit.tsx';
 
 // The sides: how strong each is on current form, and two even sides from whoever turns up today.
 
@@ -315,12 +316,15 @@ function TeamDoors({ table }: { table: Map<string, Strength> }) {
               wrapStyle={{ flex: 1, minWidth: 0 }}
               style={{ flex: 1 }}
             >
-              <LinearGradient colors={sideTint(team.name)} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={[styles.door, wide && styles.doorWide]}>
+              {/* The card has its own colour, so the glass on it is the plain light glass, not the page flood's. */}
+              <FloodTintProvider value={null}>
+              <LinearGradient colors={sideTint(team.name)} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={[styles.door, wide && styles.doorWide, kitOf(team.name) && { borderColor: kitOf(team.name)!.gold, borderWidth: 1 }]}>
+                {kitOf(team.name) && <KitWall kit={kitOf(team.name)!} opacity={0.15} hold={1} gone={1} />}
                 <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.16)', 'rgba(255,255,255,0)']} locations={[0, 0.5]} style={StyleSheet.absoluteFill} />
                 <Glass tone="onColor" style={[styles.doorDisc, wide && styles.doorDiscWide]}>
                   <TeamCrest name={team.name} size={wide ? 64 : 44} />
                 </Glass>
-                <Text style={[styles.doorName, wide && { fontSize: 28, lineHeight: 32, minHeight: 64 }]} numberOfLines={2}>
+                <Text style={[styles.doorName, kitOf(team.name) && { color: kitOf(team.name)!.type }, wide && { fontSize: 28, lineHeight: 32, minHeight: 64 }]} numberOfLines={2}>
                   {team.name}
                 </Text>
                 <View style={styles.doorPowerRow}>
@@ -343,6 +347,7 @@ function TeamDoors({ table }: { table: Map<string, Strength> }) {
                   <Icon name="arrow-forward" size={15} color="#FFFFFF" />
                 </Glass>
               </LinearGradient>
+              </FloodTintProvider>
             </PressableScale>
           </Rise>
         );
@@ -524,14 +529,23 @@ function LineupCard({
         </View>
       ))}
       <Text style={styles.footnote}>Strength on today’s form.</Text>
+      {onStartAllowed && <Button icon="play" label="Start a match" onPress={onStart} />}
       <View style={styles.wrap}>
-        {onStartAllowed && <Chip icon="play" label="Start a match" onPress={onStart} />}
         <Chip icon="create-outline" label="Edit" onPress={onEdit} />
         <Chip icon="share-outline" label="Share" onPress={onShare} />
-        {onDelete && (
-          <Chip icon="trash-outline" tone="danger" selected={arming} label={arming ? 'Tap again to delete' : 'Delete'} onPress={() => (arming ? onDelete() : setArming(true))} />
-        )}
+        {onDelete && <Chip icon="trash-outline" tone="danger" label="Delete" onPress={() => setArming(true)} />}
       </View>
+      {onDelete && (
+        <Sheet visible={arming} onClose={() => setArming(false)} title="Delete this line-up?">
+          <View style={{ gap: space.sm }}>
+            <Text style={styles.hint}>
+              {l.sides[0].name} v {l.sides[1].name} goes for everyone in the club. Matches played with it stay.
+            </Text>
+            <Button variant="danger" icon="trash-outline" label="Delete line-up" onPress={() => { setArming(false); onDelete(); }} />
+            <Button variant="ghost" label="Cancel" onPress={() => setArming(false)} />
+          </View>
+        </Sheet>
+      )}
     </Card>
   );
 }
@@ -833,7 +847,7 @@ function RecommendView({ table }: { table: Map<string, Strength> }) {
                     To even it up, {fixText(suggestion.fix, names)}: {suggestion.strength[0].total.toFixed(1)} v {suggestion.strength[1].total.toFixed(1)} in total
                     {suggestion.fix.kind === 'move' ? ', and the sides level in numbers' : ''}. The players you moved stay where you put them.
                   </Text>
-                  <Button icon="git-compare-outline" label="Even it up" onPress={evenUp} />
+                  <Button variant="ghost" icon="git-compare-outline" label="Even it up" onPress={evenUp} />
                 </View>
               )}
             </Card>
@@ -955,9 +969,9 @@ const TOOLS: { value: 'strength' | 'recommend'; label: string; line: string }[] 
 ];
 
 /** Strength or Recommend: a segmented switch, and a grey line on what the picked one does. */
-function ToolBar({ view, onChange }: { view: 'strength' | 'recommend'; onChange: (v: 'strength' | 'recommend') => void }) {
+function ToolBar({ view, onChange, top }: { view: 'strength' | 'recommend'; onChange: (v: 'strength' | 'recommend') => void; top?: number }) {
   return (
-    <View style={styles.tools}>
+    <View style={[styles.tools, top !== undefined && { marginTop: top }]}>
       <Segmented options={TOOLS.map(({ value, label }) => ({ value, label }))} value={view} onChange={onChange} />
       <Text style={styles.toolLine}>{TOOLS.find((t) => t.value === view)?.line}</Text>
     </View>
@@ -1005,6 +1019,7 @@ export default function TeamsScreen() {
   const [view, setView] = useState<'strength' | 'recommend'>('strength');
   const layout = useLayout();
   const insets = useSafeAreaInsets();
+  const edge = useFloodEdge(insets.top + (savedTeams.length ? 600 : 300));
   const scrollY = useRef(new Animated.Value(0)).current;
   // How the two usual sides compare, for the title: the page says it before you read a number.
   const { usual } = splitSides(
@@ -1017,7 +1032,8 @@ export default function TeamsScreen() {
 
   const body = (
     <>
-      <ToolBar view={view} onChange={setView} />
+      {/* On a phone the flood ends just above, and its gap stands in for the bar's own. */}
+      <ToolBar view={view} onChange={setView} top={layout.wide ? undefined : AFTER_FLOOD} />
       {/* Both stay mounted: switching to Strength and back keeps the sides being worked on. */}
       <View style={view === 'strength' ? null : styles.hidden}>
         <StrengthView table={table} />
@@ -1052,12 +1068,13 @@ export default function TeamsScreen() {
         scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: Platform.OS !== 'web' })}
       >
-        <Flood motif="ajrakh" tint={pairTint(a?.team.name, b?.team.name)} height={insets.top + (a ? 600 : 300)} />
-        <BigTitle onTint title="Teams" sub={standing} style={styles.bigTitle} />
-        <View style={{ gap: space.lg }}>
+        <Flood motif="stumps" tint={FIELD} height={edge.height} fade={edge.fade} />
+        {/* The title and the two sides' cards sit on the colour; measured, so the flood fades out just under them. */}
+        <FloodZone tint={FIELD} onLayout={edge.onLayout}>
+          <BigTitle onTint title="Teams" sub={standing} style={styles.bigTitle} />
           <TeamDoors table={table} />
-          {body}
-        </View>
+        </FloodZone>
+        <View style={{ gap: space.lg }}>{body}</View>
       </Animated.ScrollView>
       <ScrollEdgeBar y={scrollY} from={60} title="Teams" />
     </Screen>

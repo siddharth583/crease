@@ -4,7 +4,7 @@ import { Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from
 import { Line, Text as SvgText } from 'react-native-svg';
 import { playerName, type InningsState, type MatchState } from '../engine/engine.ts';
 import type { Match } from '../engine/types.ts';
-import { colors, font, ink, isDay, ownTeamTheme, radius, space, type } from '../theme.ts';
+import { colors, font, ink, isDay, ownTeamTheme, radius, space, tintToward, type } from '../theme.ts';
 import { GrowBar, PopIn } from './motion.tsx';
 import { Card, SectionLabel } from './ui.tsx';
 
@@ -21,28 +21,34 @@ export const AXIS_R = 36;
 export const AXIS_FONT = Platform.OS === 'web' ? (font.medium.fontFamily as string) : undefined;
 
 /**
- * Apple's accessible system orange and indigo, light and dark, for the charts that need more kinds than the theme's
- * data colours: the theme keeps to the colours the rest of the app uses.
+ * Apple's system colours, light and dark, as its own charts use them (Screen Time, Health, Battery): vivid, each kind
+ * its own hue, never a ramp of one colour.
  */
-const orange = isDay ? '#C93400' : '#FFB340';
-const indigo = isDay ? '#3634A3' : '#7D7AFF';
-
-/**
- * What a ball was, in one colour wherever a chart shows it: the quiet dot grey, the running in cool colours, the
- * boundaries warm, a six in the honours gold. Every chart of shots reads the same.
- */
-export const shotColors = {
-  dot: ink(0.16),
-  one: colors.cyan,
-  two: indigo,
-  three: colors.violet,
-  extra: colors.violet,
-  four: orange,
-  six: colors.gold,
+const sys = {
+  gray: isDay ? '#C7C7CC' : '#48484A',
 };
 
-/** Categories with no order of their own (how a batter was out), each its own colour, never a ramp of one grey. */
-export const categoryColors = [colors.cyan, indigo, orange, colors.violet, colors.faint];
+/**
+ * What a ball was, in one colour wherever a chart shows it: a quiet grey dot, the running in cool colours, the
+ * boundaries warm and loud. Every chart of shots reads the same.
+ */
+// One hue, stepped: Apple keeps a chart's parts in one family and lets strength carry the order. The match is the
+// app's own (pitch green), so a six is the deepest green, a four a step lighter, the running lighter still, a dot
+// the system grey and an extra a neutral grey: the same everywhere a chart shows a ball.
+const BASE = isDay ? '#248A3D' : '#30D158';
+const stepOf = (by: number) => tintToward(BASE, by, colors.surface);
+export const shotColors = {
+  dot: sys.gray,
+  one: stepOf(0.7),
+  two: stepOf(0.58),
+  three: stepOf(0.46),
+  extra: isDay ? '#8E8E93' : '#8D8D93',
+  four: stepOf(0.28),
+  six: BASE,
+};
+
+/** Categories with no order of their own (how a batter was out): the commonest strongest, then lighter steps. */
+export const categoryColors = [BASE, stepOf(0.3), stepOf(0.5), stepOf(0.65), stepOf(0.75), stepOf(0.82), stepOf(0.88)];
 
 /**
  * The colours two sides are drawn in: each its own team colour, else the two data colours (cyan, purple). Never the

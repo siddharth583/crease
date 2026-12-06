@@ -3,19 +3,20 @@ import { Fragment, useMemo, useRef, useState } from 'react';
 import { Animated, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlayerAvatar } from '../../components/Avatar.tsx';
-import { Flood, Glass, ScrollEdgeBar } from '../../components/Glass.tsx';
+import { AFTER_FLOOD, Flood, Glass, ScrollEdgeBar, useFloodEdge, FloodZone, HeroCard } from '../../components/Glass.tsx';
 import { Columns, Page, useLayout } from '../../components/layout.tsx';
 import { Icon, type IconName } from '../../components/Icon.tsx';
-import { MatchTicket, SeriesTrack, TrophyRace } from '../../components/HomeX.tsx';
+import { MatchTicket, SeriesRace } from '../../components/HomeX.tsx';
 import { CountUp, Rise } from '../../components/motion.tsx';
 import { TeamCrest } from '../../components/TeamCrest.tsx';
-import { BigTitle, Button, FadeIn, IconButton, MetaPill, PressableScale, Screen, SectionLabel, Sheet, useToast } from '../../components/ui.tsx';
+import { BigTitle, Button, FadeIn, IconButton, MetaPill, PressableScale, Screen, SectionLabel, Sheet, StatRow, useToast } from '../../components/ui.tsx';
+import { Motif } from '../../components/Motif.tsx';
 import { matchState } from '../../engine/engine.ts';
-import { careerStats, seriesState } from '../../engine/stats.ts';
+import { careerStats, COMMON_TEAM, seriesState } from '../../engine/stats.ts';
 import type { Match } from '../../engine/types.ts';
 import { useMatches } from '../../store/matches.tsx';
 import { useMatchFiles } from '../../store/useMatchFiles.ts';
-import { colors, font, hero, radius, space, type, pairTint } from '../../theme.ts';
+import { colors, font, hero, radius, space, type, FIELD } from '../../theme.ts';
 
 /** "Siddharth Singh" → "Siddharth S.", so names fit a narrow column. */
 const short = (name: string) => {
@@ -24,9 +25,6 @@ const short = (name: string) => {
 };
 
 
-
-/** A score like 2–1 kept on one line: word joiners either side of the dash, so a wrap never splits it. */
-const keepScore = (text: string) => text.replace(/(\d)–(\d)/g, '$1⁠–⁠$2');
 
 /** The leading run-scorers and wicket-takers, side by side as two grouped lists. */
 function Leaders({ matches }: { matches: Match[] }) {
@@ -78,6 +76,7 @@ export default function SeriesScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { matches, saveMatch } = useMatches();
   const insets = useSafeAreaInsets();
+  const edge = useFloodEdge(insets.top + 720);
   const toast = useToast();
   const { exportSeries } = useMatchFiles(toast.show);
   const [exporting, setExporting] = useState(false);
@@ -114,9 +113,8 @@ export default function SeriesScreen() {
   };
   const [hi, lo] = [Math.max(...s.wins), Math.min(...s.wins)];
   const leadIdx = s.wins[0] > s.wins[1] ? 0 : s.wins[1] > s.wins[0] ? 1 : null;
-  // The page wears the leading side's colour (the winner's, once it's over), then the other's.
-  const first = leadIdx ?? 0;
-  const tint = pairTint(s.teams[first], s.teams[1 - first]);
+  // The page wears the app's own colours; team colours are for team and player pages.
+  const tint = FIELD;
 
   // Every way on, in the order they matter. The first that's the main thing to do is the white pill on the flood.
   const actions: { key: string; label: string; icon: IconName; primary: boolean; onPress: () => void }[] = [];
@@ -131,6 +129,8 @@ export default function SeriesScreen() {
   if (s.ended) actions.push({ key: 'reopen', label: 'Reopen series', icon: 'refresh', primary: false, onPress: () => setEnded(undefined) });
   const main = actions.find((a) => a.primary);
   const rest = actions.filter((a) => a !== main);
+  // The other actions (and the note that the trophy's in hand), first on the page under the hero when there are any.
+  const hasActions = rest.length > 0 || Boolean(!s.over && !live && s.clinched);
 
   const order: [0 | 1, 0 | 1] = leadIdx === 1 ? [1, 0] : [0, 1];
   const side = (i: 0 | 1) => (
@@ -150,7 +150,7 @@ export default function SeriesScreen() {
         <View style={{ flex: 1 }} />
         <FloodButton icon="download-outline" label="Export series" onPress={() => setExporting(true)} />
       </View>
-      <BigTitle onTint title={s.name} sub={keepScore(s.status)} style={wide ? { maxWidth: 720 } : undefined} />
+      <BigTitle onTint title={s.name} style={wide ? { maxWidth: 720 } : undefined} />
       <View style={styles.pills}>
         <MetaPill onTint icon="trophy" label={s.ended ? `Ended after ${s.played}` : `Best of ${s.of}`} />
         {s.ties > 0 && <MetaPill onTint label={`${s.ties} tied`} />}
@@ -168,11 +168,9 @@ export default function SeriesScreen() {
       </View>
 
       {/* The race to the trophy and a pip per match, on a pane of glass. */}
-      <Glass style={styles.racePane}>
-        <TrophyRace series={s} />
-        <View style={styles.raceHair} />
-        <SeriesTrack series={s} height={10} />
-      </Glass>
+      <HeroCard>
+        <SeriesRace series={s} />
+      </HeroCard>
 
       {main && (
         <PressableScale scaleTo={0.97} accessibilityLabel={main.label} onPress={main.onPress} style={styles.heroGo}>
@@ -183,76 +181,82 @@ export default function SeriesScreen() {
     </View>
   );
 
-  // The honours as a bento: Man of the Series in the tall gold tile, the trophy (or who leads) and the count beside it.
+  // The honours: Man of the Series as one card of its own (photo ringed in gold, the name big, their numbers in a row
+  // over a faint rosette), and once it's over, the winners under it. What's next is the button up top, not repeated.
+  const mosStats = (s.best?.summary ?? '')
+    .split(' · ')
+    .map((part) => /^(\S+)\s+(.+)$/.exec(part))
+    .filter((m): m is RegExpExecArray => Boolean(m))
+    .map((m) => ({ value: m[1]!, label: m[2]!.charAt(0).toUpperCase() + m[2]!.slice(1) }));
   const bento = (
     <View style={styles.bento}>
-      <View style={styles.bentoRow}>
-        {s.best && (
-          <PressableScale
-            scaleTo={0.98}
-            wrapStyle={{ flex: 1.2 }}
-            onPress={() => router.push({ pathname: '/player/[key]', params: { key: s.best!.key } })}
-            accessibilityLabel={`${s.over ? 'Man of the Series' : 'Leading for Man of the Series'}: ${s.best.name}`}
-            style={[styles.tile, styles.tileGold, styles.tileTall]}
-          >
+      {s.best && (
+        <PressableScale
+          scaleTo={0.98}
+          onPress={() => router.push({ pathname: '/player/[key]', params: { key: s.best!.key } })}
+          accessibilityLabel={`${s.over ? 'Man of the Series' : 'Leading for Man of the Series'}: ${s.best.name}, ${s.best.summary}`}
+          style={styles.mos}
+        >
+          <Motif kind="rays" color={colors.gold} opacity={0.05} />
+          <View style={styles.mosTop}>
             <View>
-              <PlayerAvatar name={s.best.name} size={64} />
+              <View style={styles.mosRing}>
+                <PlayerAvatar name={s.best.name} size={72} />
+              </View>
               <View style={styles.crown}>
-                <Icon name="crown" size={13} color={colors.gold} />
+                <Icon name="crown" size={14} color={colors.gold} />
               </View>
             </View>
-            <View style={{ flex: 1 }} />
-            <Text style={styles.tileLabel}>{s.over ? 'Man of the Series' : 'Leading for Man of the Series'}</Text>
-            <Text style={styles.mosName} numberOfLines={2}>
-              {s.best.name}
-            </Text>
-            <Text style={styles.tileFoot} numberOfLines={2}>
-              {s.best.team} · {s.best.summary}
-            </Text>
-          </PressableScale>
-        )}
-        <View style={styles.bentoCol}>
-          {s.over && s.winner ? (
-            <View style={[styles.tile, styles.tileGold]} accessibilityLabel={`Series winners: ${s.winner}, ${hi}–${lo}`}>
-              <View style={styles.tileHead}>
-                <Icon name="trophy" size={15} color={colors.gold} />
-                <Text style={styles.tileLabel}>Series winners</Text>
-              </View>
-              <View style={styles.winnerRow}>
-                <TeamCrest name={s.winner} size={26} />
-                <Text style={styles.tileName} numberOfLines={2}>
-                  {s.winner}
-                </Text>
-              </View>
-              <Text style={styles.tileFoot}>
-                Won {hi}–{lo}
-                {s.ended ? ` · ended after ${s.played} match${s.played === 1 ? '' : 'es'}` : ` · best of ${s.of}`}
+            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+              <Text style={styles.mosEyebrow}>MAN OF THE SERIES</Text>
+              <Text style={styles.mosName} numberOfLines={2}>
+                {s.best.name}
               </Text>
+              {s.best.team !== COMMON_TEAM && (
+                <View style={styles.winnerRow}>
+                  <TeamCrest name={s.best.team} size={18} />
+                  <Text style={styles.mosTeam} numberOfLines={1}>
+                    {s.best.team}
+                  </Text>
+                </View>
+              )}
             </View>
-          ) : (
-            <View style={styles.tile}>
-              <Text style={styles.tileLabel}>Up next</Text>
-              <Text style={styles.tileName} numberOfLines={2}>
-                {live ? `Match ${live.series!.number}, live` : s.next !== null ? `Match ${s.next}` : s.clinched ? 'Trophy in hand' : 'None'}
-              </Text>
-            </View>
-          )}
-          <View style={styles.tile}>
-            <Text style={styles.tileLabel}>Played</Text>
-            <Text style={styles.tileBig}>
-              {s.played}
-              <Text style={styles.tileOf}> of {s.ended ? s.played : s.of}</Text>
-            </Text>
+            <Icon name="chevron-forward" size={18} color={colors.faint} />
           </View>
+          {mosStats.length > 0 && (
+            <>
+              <View style={styles.mosRule} />
+              <StatRow size={24} items={mosStats} />
+            </>
+          )}
+        </PressableScale>
+      )}
+      {s.over && s.winner && (
+        <View style={styles.winnersCard} accessibilityLabel={`Series winners: ${s.winner}, ${hi}–${lo}`}>
+          <View style={styles.rcCupSmall}>
+            <Icon name="trophy" size={18} color={colors.gold} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.mosEyebrow}>SERIES WINNERS</Text>
+            <View style={styles.winnerRow}>
+              <TeamCrest name={s.winner} size={22} />
+              <Text style={styles.tileName} numberOfLines={1}>
+                {s.winner}
+              </Text>
+            </View>
+          </View>
+          <Text style={styles.winnersScore}>
+            {hi}–{lo}
+          </Text>
         </View>
-      </View>
+      )}
     </View>
   );
 
   const toPlay = s.over ? 0 : Math.max(0, s.of - s.matches.length);
   const matchList = (
     <View>
-      <SectionLabel flush={wide} sub={`${s.matches.length} of ${s.ended ? s.played : s.of}`}>
+      <SectionLabel flush={wide}>
         Matches
       </SectionLabel>
       <Text style={styles.when} accessibilityRole="header">
@@ -307,15 +311,18 @@ export default function SeriesScreen() {
           listener: (e: { nativeEvent: { contentOffset: { y: number } } }) => setScrolled(e.nativeEvent.contentOffset.y > 140),
         })}
       >
-        <Flood motif="buta" tint={tint} height={insets.top + (wide ? 720 : 860)} />
-        <View style={{ paddingHorizontal: wide ? layout.gutter : space.lg }}>
+        <Flood motif="trophy" tint={tint} height={edge.height} fade={edge.fade} />
+        {/* The hero is measured on its own, so the flood fades out just under it and the honours start on the page. */}
+        <FloodZone tint={tint} onLayout={edge.onLayout} style={{ paddingHorizontal: wide ? layout.gutter : space.lg }}>
+          <Page>{heroBlock}</Page>
+        </FloodZone>
+        <View style={{ paddingHorizontal: wide ? layout.gutter : space.lg, marginTop: AFTER_FLOOD }}>
           <Page>
-            {heroBlock}
             {/* A tablet or laptop: the honours, what to do and the leaders on the left; every match on the right. */}
             <Columns weights={[3, 2]} gap={wide ? space.lg : 0}>
               <View>
-                {(rest.length > 0 || (!s.over && !live && s.clinched)) && (
-                  <FadeIn style={{ gap: space.sm, marginTop: space.md }}>
+                {hasActions && (
+                  <FadeIn style={{ gap: space.sm }}>
                     {!s.over && !live && s.clinched && (
                       <View style={styles.inHand}>
                         <Icon name="trophy-outline" size={16} color={colors.gold} />
@@ -329,7 +336,7 @@ export default function SeriesScreen() {
                     ))}
                   </FadeIn>
                 )}
-                <SectionLabel flush={wide && rest.length === 0} sub={s.over ? 'final' : 'so far'}>
+                <SectionLabel flush={!hasActions} sub={s.over ? 'final' : 'so far'}>
                   Honours
                 </SectionLabel>
                 <FadeIn delay={80}>{bento}</FadeIn>
@@ -439,6 +446,15 @@ const styles = StyleSheet.create({
   tileBig: { color: colors.text, fontSize: 36, lineHeight: 42, letterSpacing: -1.2, ...font.heavy, ...type.num },
   tileOf: { color: colors.faint, fontSize: 15, letterSpacing: 0, ...font.semibold },
   tileFoot: { color: colors.faint, fontSize: 13, ...font.medium },
+  mos: { backgroundColor: colors.surface, borderRadius: 24, padding: space.lg, gap: space.lg, overflow: 'hidden' },
+  mosTop: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
+  mosRing: { padding: 3, borderRadius: 42, borderWidth: 2.5, borderColor: colors.gold },
+  mosEyebrow: { color: colors.gold, fontSize: 11, letterSpacing: 0.8, ...font.bold },
+  mosTeam: { color: colors.muted, fontSize: 15, ...font.medium, flexShrink: 1 },
+  mosRule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  winnersCard: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderRadius: 24, padding: space.lg },
+  rcCupSmall: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldDim },
+  winnersScore: { color: colors.text, fontSize: 28, letterSpacing: -0.8, ...font.heavy, ...type.num },
   winnerRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   mosName: { color: colors.text, fontSize: 24, lineHeight: 28, letterSpacing: -0.5, ...font.heavy },
   crown: { position: 'absolute', right: -4, bottom: -2, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },

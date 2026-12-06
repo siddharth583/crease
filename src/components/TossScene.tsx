@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, font, pairTint, radius, space } from '../theme.ts';
+import { colors, font, radius, space, FIELD } from '../theme.ts';
 import { Flood, Glass, GlassButton } from './Glass.tsx';
 import { TeamCrest } from './TeamCrest.tsx';
 import { useLayout } from './layout.tsx';
@@ -253,7 +253,7 @@ export function TossScene({
       <View style={[styles.screen, { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.lg }, wide && { paddingHorizontal: gutter }]}>
         {/* Taller than the screen, so its fade into the page falls below the foot and all of it stays colour. */}
         <View pointerEvents="none" style={styles.floodClip}>
-          <Flood motif="kolam" tint={pairTint(names[0], names[1])} height={height / 0.58} />
+          <Flood motif="field" tint={FIELD} height={height / 0.58} />
         </View>
         {chosen && face && <Confetti count={34} height={height} />}
 

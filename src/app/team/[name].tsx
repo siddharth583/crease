@@ -1,17 +1,21 @@
 import { Icon } from '../../components/Icon.tsx';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useAccess, usePhotos } from '../../store/sync.tsx';
+import { photoFor } from '../../engine/photos.ts';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Fragment, useMemo, useRef } from 'react';
 import { Animated, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PlayerAvatar } from '../../components/Avatar.tsx';
-import { Flood, Glass, ScrollEdgeBar, GlassButton } from '../../components/Glass.tsx';
-import { CountUp, GrowBar, PopIn, Rise, Tug } from '../../components/motion.tsx';
+import { Avatar, PlayerAvatar, PlayerFigure } from '../../components/Avatar.tsx';
+import { usePhotoKind } from '../../components/MomAward.tsx';
+import { AFTER_FLOOD, Flood, Glass, ScrollEdgeBar, GlassButton, useFloodEdge, FloodZone, HeroCard } from '../../components/Glass.tsx';
+import { CountUp, PopIn, Rise, Tug } from '../../components/motion.tsx';
 import { FormBadge } from '../../components/Ratings.tsx';
 import { Stars } from '../../components/Stars.tsx';
 import { TeamCrest } from '../../components/TeamCrest.tsx';
 import { RoleIcon, ROLE_NAME, useSquadByName } from '../../components/TeamsX.tsx';
 import { Page, useLayout } from '../../components/layout.tsx';
-import { Card, IconButton, MetaPill, PageToneProvider, PressableScale, Screen, SectionLabel, usePageTone } from '../../components/ui.tsx';
+import { Card, IconButton, MetaPill, PageToneProvider, PressableScale, Screen, SectionLabel, StatRow, usePageTone } from '../../components/ui.tsx';
 import { headToHead, teamNames } from '../../engine/records.ts';
 import { allSeries, keyFor, seriesWon } from '../../engine/stats.ts';
 import { teamProfile, type TeamLeader, type TeamResult } from '../../engine/teamPage.ts';
@@ -19,7 +23,7 @@ import { overall } from '../../engine/squad.ts';
 import { nameKey, recentResults, sideStrength, strengthOf, strengths } from '../../engine/teams.ts';
 import { useMatches } from '../../store/matches.tsx';
 import { useSquad } from '../../store/squad.ts';
-import { colors, font, ownTeamTheme, radius, space, teamTheme, type TeamTheme, type, sideTint } from '../../theme.ts';
+import { colors, font, kitOf, pageTheme, radius, space, teamTheme, type TeamTheme, type, sideTint } from '../../theme.ts';
 
 // One side: its record and form, its squad with their form, who scores its runs and takes its wickets, its best and
 // worst totals, how it does against the other side, and every result. The page opens flooded in the side's colours.
@@ -151,7 +155,9 @@ function ResultRow({ r, side, i }: { r: TeamResult; side: TeamTheme; i: number }
 }
 
 export default function TeamScreen() {
+  const access = useAccess();
   const insets = useSafeAreaInsets();
+  const edge = useFloodEdge(insets.top + 560);
   const { name: param } = useLocalSearchParams<{ name: string }>();
   const name = String(param ?? '');
   const { matches, savedTeams } = useMatches();
@@ -175,15 +181,32 @@ export default function TeamScreen() {
   const keeper = players.find(({ p }) => team?.keeper === p.id)?.p;
   const form = recentResults(matches, name);
 
-  const tone = ownTeamTheme(name) ?? null;
+  const tone = pageTheme(name);
   const layout = useLayout();
   const { wide, desk } = layout;
   const scrollY = useRef(new Animated.Value(0)).current;
   const back = () => (router.canGoBack() ? router.back() : router.replace('/teams'));
 
+  // The section that opens each column (a phone's one column) under the flood drops its label's own space above: the
+  // flood already leaves room there. The columns as laid out below.
+  type Section = 'squad' | 'results' | 'records' | 'h2h' | 'leaders';
+  const has: Record<Section, boolean> = {
+    squad: players.length > 0,
+    results: t.results.length > 0,
+    records: Boolean(t.runs[0] || t.wickets[0] || t.highest),
+    h2h: Boolean(rival && rival.h.played > 0),
+    leaders: t.runs.length > 0 || t.wickets.length > 0,
+  };
+  const columns: Section[][] = !wide
+    ? [['squad', 'results', 'records', 'h2h', 'leaders']]
+    : desk
+      ? [['squad'], ['records', 'h2h', 'leaders'], ['results']]
+      : [['squad'], ['records', 'h2h', 'leaders', 'results']];
+  const opens = new Set(columns.map((col) => col.find((k) => has[k])));
+
   const squadN = players.length > 0 && (
     <View>
-      <SectionLabel right={together?.form != null ? <Text style={[styles.count, tone && { color: tone.ink }]}>Form {together.form.toFixed(1)} together</Text> : undefined}>Squad</SectionLabel>
+      <SectionLabel flush={opens.has('squad')} right={together?.form != null ? <Text style={[styles.count, tone && { color: tone.ink }]}>Form {together.form.toFixed(1)} together</Text> : undefined}>Squad</SectionLabel>
       <Card style={styles.group}>
         {players.map(({ p, s, key }, i) => {
           const sq = roster.get(nameKey(p.name));
@@ -220,7 +243,7 @@ export default function TeamScreen() {
   );
   const resultsN = t.results.length > 0 && (
     <View>
-      <SectionLabel sub="newest first" right={<Text style={styles.count}>{t.results.length}</Text>}>
+      <SectionLabel flush={opens.has('results')} sub="newest first" right={<Text style={styles.count}>{t.results.length}</Text>}>
         Results
       </SectionLabel>
       <Card style={styles.group}>
@@ -234,7 +257,9 @@ export default function TeamScreen() {
   const topWk = t.wickets[0];
   const recordsN = (topRuns || topWk || t.highest) && (
     <View>
-      <SectionLabel sub="of the side">Records</SectionLabel>
+      <SectionLabel flush={opens.has('records')} sub="of the side">
+        Records
+      </SectionLabel>
       <View style={styles.bento}>
         {topRuns && <Honour label="Top scorer" value={topRuns.value} unit="runs" who={topRuns.name} onPress={() => openPlayer(topRuns.key)} />}
         {topWk && <Honour label="Top wicket taker" value={topWk.value} unit="wickets" who={topWk.name} onPress={() => openPlayer(topWk.key)} />}
@@ -261,7 +286,9 @@ export default function TeamScreen() {
   );
   const leadersN = (t.runs.length > 0 || t.wickets.length > 0) && (
     <View style={{ gap: space.lg }}>
-      <SectionLabel sub="runs, wickets, sixes, catches">Leaders</SectionLabel>
+      <SectionLabel flush={opens.has('leaders')} sub="runs, wickets, sixes, catches">
+        Leaders
+      </SectionLabel>
       <Leaders title="Most runs" unit="runs" rows={t.runs} />
       <Leaders title="Most wickets" unit="wickets" rows={t.wickets} />
       <Leaders title="Most sixes" unit="sixes" rows={t.sixes} />
@@ -270,7 +297,7 @@ export default function TeamScreen() {
   );
   const h2hN = rival && rival.h.played > 0 && (
     <View>
-      <SectionLabel>Head to head</SectionLabel>
+      <SectionLabel flush={opens.has('h2h')}>Head to head</SectionLabel>
       <PressableScale scaleTo={0.98} onPress={() => router.push({ pathname: '/team/[name]', params: { name: rival.x } })} accessibilityLabel={`Head to head: open ${rival.x}`}>
         <Card style={styles.h2h}>
           <View style={styles.h2hRow}>
@@ -319,93 +346,184 @@ export default function TeamScreen() {
         // Ties and draws too, so they add up to the matches played.
         [t.drawn ? (t.tied ? 'Tied/drawn' : 'Drawn') : 'Tied', t.tied + t.drawn],
         // Once they've played a series: how many they've won.
-        ...(playedSeries ? [['Series won', seriesWon(matches, t.name)] as [string, number]] : []),
+        ...(playedSeries ? [['Series', seriesWon(matches, t.name)] as [string, number]] : []),
       ]
     : [];
   const crestSize = wide ? 96 : 72;
   const disc = wide ? 148 : 112;
 
-  // On the flood: the crest in a glass disc, the name huge, the form, then the win rate as the one giant number.
-  const heroN = (
-    <View style={[styles.hero, wide && styles.heroSplit]}>
-      <View style={[{ gap: space.lg }, wide && { flex: 1, minWidth: 0 }]}>
-        <PopIn turn={-8}>
-          <Glass tone="onColor" style={[styles.crestDisc, { width: disc, height: disc, borderRadius: disc / 2 }]}>
-            <TeamCrest name={name} size={crestSize} />
-          </Glass>
-        </PopIn>
-        <View style={styles.metaRow}>
-          <MetaPill onTint icon="shield" label="Team" />
-          {players.length > 0 && <MetaPill onTint icon="people" label={`${players.length} players`} />}
-          {together && <MetaPill onTint icon="speedometer" label={`Strength ${together.power.toFixed(1)}`} />}
-        </View>
-        <Text style={[styles.name, wide && styles.nameWide]} numberOfLines={2} accessibilityRole="header">
-          {t.name}
+  // On the flood: the crest in a glass disc, the name huge, the form, then the win rate as the one giant number. On a
+  // phone the width is used in pairs: the crest beside its pills and form, the win rate beside the captain and keeper.
+  const kit = kitOf(name);
+  const crestN = (
+    <PopIn turn={-8}>
+      <Glass tone="onColor" style={[styles.crestDisc, { width: disc, height: disc, borderRadius: disc / 2 }, kit && { borderWidth: 1.5, borderColor: kit.gold }]}>
+        <TeamCrest name={name} size={crestSize} />
+      </Glass>
+    </PopIn>
+  );
+  const pillsN = (players.length > 0 || together) && (
+    <View style={styles.metaRow}>
+      {players.length > 0 && <MetaPill onTint icon="people" label={`${players.length} players`} />}
+      {together && <MetaPill onTint icon="speedometer" label={`Strength ${together.power.toFixed(1)}`} />}
+    </View>
+  );
+  const nameText = (
+    <Text style={[styles.name, wide && styles.nameWide, !wide && styles.namePhone, kit && { color: kit.type }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8} accessibilityRole="header">
+      {t.name}
+    </Text>
+  );
+  const trimN = kit && (
+    // The shirt's trim: a gold rule either side of a star, edge to edge.
+    <View style={styles.trim} accessible={false}>
+      <View style={[styles.trimRule, { backgroundColor: kit.gold }]} />
+      <Icon name="star" size={12} color={kit.gold} />
+      <View style={[styles.trimRule, { backgroundColor: kit.gold }]} />
+    </View>
+  );
+  const nameN = (
+    <View style={{ gap: space.md }}>
+      {nameText}
+      {trimN}
+    </View>
+  );
+  const formN = t.played > 0 && (
+    <View style={styles.form}>
+      <FormPills results={form} size={wide ? 32 : 26} />
+      {t.streak && t.streak.count > 1 && (
+        <Text style={styles.streak}>
+          {t.streak.count} {t.streak.outcome === 'W' ? 'wins' : t.streak.outcome === 'L' ? 'losses' : t.streak.outcome === 'D' ? 'draws' : 'ties'} in a row
         </Text>
-        {!t.played ? (
-          <Text style={styles.noGames}>No matches yet.</Text>
-        ) : (
-          <View style={styles.form}>
-            <FormPills results={form} size={wide ? 32 : 28} />
-            {t.streak && t.streak.count > 1 && (
-              <Text style={styles.streak}>
-                {t.streak.count} {t.streak.outcome === 'W' ? 'wins' : t.streak.outcome === 'L' ? 'losses' : t.streak.outcome === 'D' ? 'draws' : 'ties'} in a row
-              </Text>
-            )}
-          </View>
-        )}
-        {(captain || keeper) && (
-          <View style={styles.leaders}>
-            {captain && (
-              <View style={styles.who}>
-                <PlayerAvatar name={captain.name} size={32} />
-                <View>
-                  <Text style={styles.whoRole}>Captain</Text>
-                  <Text style={styles.whoName} numberOfLines={1}>
-                    {captain.name}
-                  </Text>
-                </View>
-              </View>
-            )}
-            {keeper && (
-              <View style={styles.who}>
-                <PlayerAvatar name={keeper.name} size={32} />
-                <View>
-                  <Text style={styles.whoRole}>Keeper</Text>
-                  <Text style={styles.whoName} numberOfLines={1}>
-                    {keeper.name}
-                  </Text>
-                </View>
-              </View>
-            )}
-          </View>
-        )}
+      )}
+    </View>
+  );
+  const noGamesN = !t.played && (
+    <View style={{ gap: space.md, alignItems: 'flex-start' }}>
+      <Text style={styles.noGames}>No matches yet.</Text>
+      {access.score && (
+        <PressableScale accessibilityLabel={`Start a match with ${t.name}`} onPress={() => router.push('/new')} style={styles.startGo}>
+          <Icon name="add" size={18} color="#000000" />
+          <Text style={styles.startGoText}>Start a match</Text>
+        </PressableScale>
+      )}
+    </View>
+  );
+  const who = (p: { name: string }, role: string) => (
+    <View style={styles.who}>
+      <PlayerAvatar name={p.name} size={32} />
+      <View style={{ flexShrink: 1 }}>
+        <Text style={styles.whoRole}>{role}</Text>
+        <Text style={styles.whoName} numberOfLines={1}>
+          {p.name}
+        </Text>
+      </View>
+    </View>
+  );
+  const bossN = (captain || keeper) && (
+    <View style={[styles.leaders, !wide && styles.leadersCol]}>
+      {captain && who(captain, 'Captain')}
+      {keeper && who(keeper, 'Keeper')}
+    </View>
+  );
+  // The captain stands in the hero: their cut-out (or, without one, their photo in a gold-edged ring), with the name and
+  // role written across the foot of it like the back of a shirt. The keeper, when it's someone else, sits under the
+  // win rate.
+  const photos = usePhotos();
+  const capPhoto = captain ? photoFor(photos, captain.name) : undefined;
+  // A true cut-out stands free and needs the shade under its name; a ringed photo sits clear of it.
+  const capCut = usePhotoKind(capPhoto) === 'cutout' && Platform.OS === 'web';
+  const captainN = captain && (
+    <View style={styles.cap} accessible accessibilityLabel={`Captain: ${captain.name}${keeper?.name === captain.name ? ', also keeper' : ''}`}>
+      <View style={styles.capArt}>
+        <PlayerFigure
+          photo={capPhoto}
+          width={150}
+          height={176}
+          fallback={
+            <View style={[styles.capRing, kit && { borderColor: kit.gold }]}>
+              <Avatar photo={capPhoto} name={captain.name} size={118} />
+            </View>
+          }
+        />
+      </View>
+      {capCut && <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', kit ? `${kit.base[1]}E6` : 'rgba(0,0,0,0.55)']} style={styles.capFade} />}
+      <View style={styles.capText}>
+        <Text style={[styles.capName, kit && { color: kit.type }]} numberOfLines={1}>
+          {captain.name.split(' ')[0]}
+        </Text>
+        <Text style={[styles.capRole, kit && { color: kit.gold }]} numberOfLines={1}>
+          {keeper?.name === captain.name ? 'CAPTAIN · KEEPER' : 'CAPTAIN'}
+        </Text>
+      </View>
+    </View>
+  );
+  const keeperLine = keeper && keeper.name !== captain?.name && (
+    <View style={styles.who}>
+      <PlayerAvatar name={keeper.name} size={26} />
+      <Text style={styles.keeperLine} numberOfLines={1}>
+        Keeper · {keeper.name}
+      </Text>
+    </View>
+  );
+  const winN = t.played > 0 && (
+    <View>
+      <View style={styles.winRow}>
+        <CountUp value={winPct ?? 0} style={[styles.winValue, !wide && styles.winValuePhone]} />
+        <Text style={styles.winPct}>%</Text>
+      </View>
+      <Text style={styles.winLabel}>
+        Win rate · {t.won} of {t.played}
+      </Text>
+    </View>
+  );
+  const footN = t.played > 0 && (
+    <>
+      {/* The record on one card at the hero's foot: played, won and lost, then ties and series only when there
+          are any, so no tile ever reads a bare nought. */}
+      <HeroCard style={{ marginTop: space.sm }}>
+        <StatRow size={stats.length > 4 ? 20 : 24} items={stats.filter(([, value], i) => i < 3 || value > 0).map(([label, value]) => ({ label, value: String(value) }))} />
+      </HeroCard>
+    </>
+  );
+  const heroN = wide ? (
+    <View style={[styles.hero, styles.heroSplit]}>
+      <View style={{ gap: space.lg, flex: 1, minWidth: 0 }}>
+        {crestN}
+        {pillsN}
+        {nameN}
+        {noGamesN}
+        {formN}
+        {bossN}
       </View>
       {t.played > 0 && (
-        <View style={[{ gap: space.md }, wide && { width: 430 }]}>
-          <View style={styles.winRow}>
-            <CountUp value={winPct ?? 0} style={styles.winValue} />
-            <Text style={styles.winPct}>%</Text>
-          </View>
-          <Text style={styles.winLabel}>
-            Win rate · {t.won} won of {t.played}
-          </Text>
-          <GrowBar share={(winPct ?? 0) / 100} trackStyle={styles.winTrack} style={styles.winFill} />
-          {/* The record as glass tiles: played, won and lost across the top, the rest under them. */}
-          <View style={styles.statGrid}>
-            {stats.map(([label, value]) => (
-              <Glass key={label} tone="onColor" style={[styles.statTile, { flexBasis: stats.length === 4 ? '45%' : '30%' }]}>
-                <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
-                  {value}
-                </Text>
-                <Text style={styles.statLabel} numberOfLines={1}>
-                  {label}
-                </Text>
-              </Glass>
-            ))}
-          </View>
+        <View style={{ gap: space.md, width: 430 }}>
+          {winN}
+          {footN}
         </View>
       )}
+    </View>
+  ) : (
+    // A phone, in three bands that each use the full width: the crest beside the name; the trim; then the record on
+    // the left (the win rate, the form, the pills) and the captain standing on the right.
+    <View style={[styles.hero, { gap: space.lg }]}>
+      <View style={styles.heroTop}>
+        {crestN}
+        <View style={{ flex: 1, minWidth: 0 }}>{nameText}</View>
+      </View>
+      {trimN}
+      {noGamesN}
+      {(winN || captainN || formN || pillsN) && (
+        <View style={styles.heroPair}>
+          <View style={{ flex: 1, minWidth: 0, gap: space.md }}>
+            {winN}
+            {formN}
+            {pillsN}
+            {keeperLine}
+          </View>
+          {captainN}
+        </View>
+      )}
+      {footN}
     </View>
   );
 
@@ -417,12 +535,17 @@ export default function TeamScreen() {
           scrollEventThrottle={16}
           onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: Platform.OS !== 'web' })}
         >
-          <Flood motif="ajrakh" tint={sideTint(name)} height={insets.top + (t.played ? (wide ? 760 : 1120) : 560)} />
-          <Page>
-            <View style={styles.topBar}>
-              <GlassButton icon="chevron-back" label="Back" onPress={back} />
-            </View>
-            {heroN}
+          <Flood crest={name} tint={sideTint(name)} height={edge.height} fade={edge.fade} />
+          {/* The bar and the hero sit on the side's colours; measured, so the flood fades out just under them. */}
+          <FloodZone tint={sideTint(name)} onLayout={edge.onLayout}>
+            <Page>
+              <View style={styles.topBar}>
+                <GlassButton icon="chevron-back" label="Back" onPress={back} />
+              </View>
+              {heroN}
+            </Page>
+          </FloodZone>
+          <Page style={{ marginTop: AFTER_FLOOD }}>
             {wide ? (
               // A tablet: the squad beside the records, head to head and results. A laptop: squad, records, results.
               <View style={styles.wideCols}>
@@ -461,15 +584,34 @@ const styles = StyleSheet.create({
   crestDisc: { alignItems: 'center', justifyContent: 'center' },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   name: { color: '#FFFFFF', fontSize: 48, lineHeight: 50, ...font.heavy, letterSpacing: -1.8 },
+  winValuePhone: { fontSize: 80, lineHeight: 84, letterSpacing: -3.2 },
+  cap: { width: 150, height: 176, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'flex-end' },
+  capArt: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'flex-start' },
+  capRing: { marginTop: 4, padding: 3, borderRadius: 66, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)' },
+  capFade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 84 },
+  capText: { alignItems: 'center', paddingBottom: 6, paddingHorizontal: 6 },
+  capName: { color: '#FFFFFF', fontSize: 22, lineHeight: 25, letterSpacing: -0.4, ...font.heavy },
+  capRole: { color: 'rgba(255,255,255,0.8)', fontSize: 11, letterSpacing: 1.4, marginTop: 1, ...font.bold },
+  keeperLine: { color: 'rgba(255,255,255,0.85)', fontSize: 14, flexShrink: 1, ...font.semibold },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
+  heroTopSide: { flex: 1, minWidth: 0, gap: space.md },
+  heroPair: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md },
+  namePhone: { fontSize: 40, lineHeight: 42, letterSpacing: -1.4 },
+  heroDivider: { width: 1, alignSelf: 'stretch', marginVertical: 8, backgroundColor: 'rgba(255,255,255,0.3)', opacity: 0.6 },
+  leadersCol: { flexDirection: 'column', alignItems: 'stretch', gap: space.md },
+  trim: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'stretch', marginTop: -4 },
+  trimRule: { flex: 1, height: 1.5, borderRadius: 1, opacity: 0.8 },
   nameWide: { fontSize: 64, lineHeight: 66, letterSpacing: -2.6 },
   form: { gap: space.sm },
   pills: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   pill: { alignItems: 'center', justifyContent: 'center' },
   pillText: { ...font.heavy, ...type.num },
   streak: { color: 'rgba(255,255,255,0.8)', fontSize: 15, ...font.semibold },
+  startGo: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: space.lg, borderRadius: 22, backgroundColor: '#FFFFFF' },
+  startGoText: { color: '#000000', fontSize: 15, ...font.semibold },
   noGames: { color: 'rgba(255,255,255,0.85)', fontSize: 17, ...font.medium, lineHeight: 23, maxWidth: 360 },
   leaders: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xl },
-  who: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  who: { flexDirection: 'row', alignItems: 'center', gap: space.sm, maxWidth: '100%', minWidth: 0 },
   whoRole: { color: 'rgba(255,255,255,0.75)', fontSize: 13, ...font.regular },
   whoName: { color: '#FFFFFF', fontSize: 17, ...font.semibold },
   winRow: { flexDirection: 'row', alignItems: 'flex-end' },
@@ -478,10 +620,6 @@ const styles = StyleSheet.create({
   winLabel: { color: 'rgba(255,255,255,0.85)', fontSize: 17, ...font.semibold, marginTop: -space.sm },
   winTrack: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)', overflow: 'hidden' },
   winFill: { height: 6, borderRadius: 3, backgroundColor: '#FFFFFF' },
-  statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
-  statTile: { flexGrow: 1, borderRadius: 20, paddingVertical: space.md, paddingHorizontal: space.lg, gap: 2 },
-  statValue: { color: '#FFFFFF', fontSize: 30, lineHeight: 34, ...font.heavy, letterSpacing: -1, ...type.num },
-  statLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 13, ...font.medium },
 
   // The calm body: grouped cards, hairlines inset under the words.
   count: { color: colors.faint, fontSize: 15, ...font.semibold, ...type.num },
